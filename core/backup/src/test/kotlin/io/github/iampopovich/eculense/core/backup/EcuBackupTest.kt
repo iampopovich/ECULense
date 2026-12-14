@@ -257,6 +257,19 @@ class EcuBackupTest {
         assertFalse(File(b.parentFile, "evil.txt").exists())
     }
 
+    @Test
+    fun `export stops between chunks and leaves no snapshot behind`() {
+        val (db, chat, store) = deviceA()
+        val root = db.parentFile.parentFile
+        var calls = 0
+        val out = ByteArrayOutputStream()
+        val result = runCatching {
+            backup(root, db, chat, store).export(out, includeAiChat = true) { if (++calls == 3) throw kotlinx.coroutines.CancellationException("stop") }
+        }
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertFalse(File(root, "cache/backup-export").exists())
+    }
+
     /** Device B with its own data (1 session, settings with a key, one accel log) — what a stopped restore must keep. */
     private fun deviceB(): Pair<File, EcuBackup> {
         val b = tmp.newFolder("b")

@@ -13,4 +13,7 @@
     <string name="import_notif_trips_updated">trips +%1$d (%2$d updated)</string>
     <string name="import_notif_dtc">DTC events +%1$d</string>
     <string name="import_notif_errors">errors %1$d</string>
+    <string name="backup_notif_channel">Backups</string>
+    <string name="backup_notif_unfinished_title">Backup not finished</string>
+    <string name="backup_notif_unfinished_text">Without a backup, your recordings and settings can\'t be recovered if the phone is lost or reset. Open ECULense to make the backup again.</string>
 </resources>

@@ -51,6 +51,11 @@
     <string name="backup_restored">Копия восстановлена, приложение перезапускается…</string>
     <string name="backup_stop">Остановить</string>
     <string name="backup_restore_stopped">Восстановление остановлено. Текущие данные не изменились.</string>
+    <string name="backup_export_stopped">Копирование остановлено. Недописанный файл восстановить нельзя.</string>
+    <string name="backup_unfinished_title">Резервная копия не завершена</string>
+    <string name="backup_unfinished_text">Без резервной копии записи и настройки не вернуть, если телефон потеряется или будет сброшен. Недописанный файл восстановить нельзя; «Скрыть» удалит его.</string>
+    <string name="backup_unfinished_retry">Повторить</string>
+    <string name="backup_unfinished_dismiss">Скрыть</string>
     <string name="backup_rejected_not_eculense">Это не резервная копия ECULense</string>
     <string name="backup_rejected_unknown_format">Неизвестный формат копии</string>
     <string name="backup_rejected_newer">Копия сделана более новой версией приложения (схема %1$d, у этой версии %2$d). Обновите ECULense.</string>

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -61,7 +62,11 @@ internal fun BackupRoute(viewModel: BackupViewModel = koinViewModel()) {
         if (uri != null) { persist(uri); viewModel.setFolder(uri) }
     }
     val createCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-        if (uri != null) viewModel.export(uri)
+        // write access kept across a process kill, so Dismiss can still delete an unfinished backup (D3); released on success
+        if (uri != null) {
+            runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            viewModel.export(uri)
+        }
     }
     val pickCopy = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.pickRestore(uri)
@@ -79,6 +84,7 @@ internal fun BackupRoute(viewModel: BackupViewModel = koinViewModel()) {
         onDismissRestore = viewModel::dismissRestore,
         onCompact = viewModel::compact,
         onStopCopy = viewModel::stopCopy,
+        onDismissUnfinished = viewModel::dismissUnfinishedExport,
     )
 }
 
@@ -96,10 +102,12 @@ internal fun BackupScreen(
     onDismissRestore: () -> Unit = {},
     onCompact: () -> Unit = {},
     onStopCopy: () -> Unit = {},
+    onDismissUnfinished: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.backup_hub_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)) }
+        if (state.showUnfinishedExport) item(key = "unfinished-export") { UnfinishedExportBanner(onRetry = onExport, onDismiss = onDismissUnfinished) }
         item { CarScannerCard(state, onPickFile, onPickFolder, onImportNewest, onCancelImport) }
         item { CopyCard(state, onIncludeAiChat, onExport, onRestore, onStopCopy) }
         state.storage?.let { sizes -> item(key = "storage") { StorageCard(sizes, state.compact, state.recording, onCompact) } }
@@ -121,6 +129,28 @@ internal fun BackupScreen(
             confirmButton = { Button(onClick = onConfirmRestore, enabled = !state.importing) { Text(stringResource(R.string.backup_replace_data)) } },
             dismissButton = { TextButton(onClick = onDismissRestore) { Text(stringResource(CoreUiR.string.common_cancel)) } },
         )
+    }
+}
+
+/**
+ * D3 prompt: an unfinished backup export. M3 has no banner component; a Card at the top of the content in the error
+ * container colours is the M3 way for a persistent, non-blocking message with actions (a dialog would interrupt for
+ * something the user may handle later; a snackbar disappears). Stays until Retry succeeds or Dismiss.
+ */
+@Composable
+private fun UnfinishedExportBanner(onRetry: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.backup_unfinished_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.backup_unfinished_text), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRetry) { Text(stringResource(R.string.backup_unfinished_retry)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.backup_unfinished_dismiss)) }
+            }
+        }
     }
 }
 

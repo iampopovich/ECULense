@@ -18,6 +18,7 @@ import io.github.iampopovich.eculense.core.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,8 +53,11 @@ internal data class BackupUiState(
     val storage: StorageSizes? = null,
     val compact: CompactState = CompactState.Idle,
     val recording: Boolean = false,
+    /** D3: an export that did not finish (stopped, failed, process killed) — the prompt with Retry / Dismiss. */
+    val unfinishedExport: String? = null,
 ) {
     val importing: Boolean get() = importState is ImportWorkState.Running
+    val showUnfinishedExport: Boolean get() = unfinishedExport != null && !copy.busy
 }
 
 internal class BackupViewModel(
@@ -77,10 +81,12 @@ internal class BackupViewModel(
 
     val state: StateFlow<BackupUiState> = combine(
         imports.state, history.observe(), prefs.folderUri, prefs.includeAiChat,
-        combine(folderInfo, copy, storageUi) { f, c, st -> Triple(f, c, st) },
-    ) { importState, items, folderUri, aiChat, (info, copyState, st) ->
-        BackupUiState(folderUri, info.first, info.second, importState, items, aiChat, copyState, st.sizes, st.compact, st.recording)
+        combine(folderInfo, copy, storageUi, prefs.unfinishedExport) { f, c, st, u -> Quad(f, c, st, u) },
+    ) { importState, items, folderUri, aiChat, (info, copyState, st, unfinished) ->
+        BackupUiState(folderUri, info.first, info.second, importState, items, aiChat, copyState, st.sizes, st.compact, st.recording, unfinished)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupUiState())
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     /** Sizes are measured on open and again after a compaction finished. */
     private fun measure() {
@@ -128,8 +134,16 @@ internal class BackupViewModel(
         viewModelScope.launch { prefs.setIncludeAiChat(value) }
     }
 
-    fun export(uri: Uri) = copyJob {
+    fun export(uri: Uri) = copyJob(stopped = UiText.Res(R.string.backup_export_stopped), onUnfinished = ::exportUnfinished) {
+        val target = uri.toString()
+        // Retry after an unfinished export: the old partial document is invalidated once a new export starts.
+        prefs.unfinishedExport.first()?.takeIf { it != target }?.let { backup.discardDocument(it) }
+        // Remembered before writing: a process kill mid-export still leaves the reminder (D3).
+        prefs.setUnfinishedExport(target)
+        backup.unfinishedExportNotice(false)
         val manifest = backup.export(uri, state.value.includeAiChat)
+        prefs.setUnfinishedExport(null)
+        backup.releaseDocument(target)
         val saved = UiText.Res(if ("ai_chat.db" in manifest.databases) R.string.backup_saved_with_chat else R.string.backup_saved)
         when {
             manifest.accelSkippedBytes > 0 -> UiText.Joined(
@@ -137,6 +151,23 @@ internal class BackupViewModel(
             )
             manifest.accelFiles.isNotEmpty() -> UiText.Joined(listOf(saved, UiText.Res(R.string.backup_accel_included, listOf(manifest.accelFiles.size))), " ")
             else -> saved
+        }
+    }
+
+    /** Stopped or failed export: the document stays as it was left (no auto-redo); remind with a notification + prompt. */
+    private suspend fun exportUnfinished() {
+        if (prefs.unfinishedExport.first() == null) return
+        backup.unfinishedExportNotice(true)
+        prefs.setUnfinishedExportNotified()
+    }
+
+    /** Prompt «Dismiss»: the partial backup is deleted (it can't be restored anyway) and the reminder goes away. */
+    fun dismissUnfinishedExport() {
+        viewModelScope.launch {
+            val uri = prefs.unfinishedExport.first() ?: return@launch
+            backup.discardDocument(uri)
+            prefs.setUnfinishedExport(null)
+            backup.unfinishedExportNotice(false)
         }
     }
 
@@ -167,7 +198,7 @@ internal class BackupViewModel(
         copyWork?.cancel()
     }
 
-    private fun copyJob(stopped: UiText? = null, block: suspend () -> UiText?) {
+    private fun copyJob(stopped: UiText? = null, onUnfinished: (suspend () -> Unit)? = null, block: suspend () -> UiText?) {
         if (copy.value.busy) return
         copy.update { it.copy(busy = true, message = null) }
         copyWork = viewModelScope.launch {
@@ -175,10 +206,13 @@ internal class BackupViewModel(
                 block()
             } catch (e: CancellationException) {
                 copy.update { it.copy(busy = false, message = stopped) }
+                onUnfinished?.let { withContext(NonCancellable) { it() } }
                 throw e
             } catch (e: BackupRejectedException) {
+                onUnfinished?.invoke()
                 BackupTexts.problem(e.problem)
             } catch (e: Exception) {
+                onUnfinished?.invoke()
                 UiText.Raw(e.message ?: e.javaClass.simpleName)
             }
             copy.update { it.copy(busy = false, message = message ?: it.message) }

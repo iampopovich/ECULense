@@ -87,12 +87,14 @@ class EcuBackup(
     /** App start, before anything opens the database: discard or finish a restore the process did not live through. */
     fun recoverInterruptedRestore(): RestoreStaging.Recovery = restoreStaging.recover()
 
-    fun export(out: OutputStream, includeAiChat: Boolean): BackupManifest {
+    /** D3: [checkCancelled] runs between databases and between 256 KB chunks of the archive (Stop). */
+    fun export(out: OutputStream, includeAiChat: Boolean, checkCancelled: () -> Unit = {}): BackupManifest {
         val staging = File(workDir, "backup-export").apply { deleteRecursively(); mkdirs() }
         try {
             val dbFiles = mutableListOf<File>()
             var version = -1
             for (db in databases) {
+                checkCancelled()
                 if (db.fileName == AI_CHAT_DB && !includeAiChat) continue
                 val target = File(staging, db.fileName)
                 val v = runCatching { db.snapshotTo(target) }.getOrElse { e ->
@@ -122,11 +124,12 @@ class EcuBackup(
                 databases = dbFiles.map { it.name }, datastore = prefs.map { it.first }, secretsExcluded = secrets,
                 accelFiles = accelIn.map { it.name }, accelSkippedBytes = if (accelIn.isEmpty()) accelBytes else 0,
             )
+            checkCancelled()
             ZipOutputStream(out.buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(MANIFEST)); zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray()); zip.closeEntry()
-                dbFiles.forEach { f -> zip.putNextEntry(ZipEntry("$DB_DIR/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
-                prefs.forEach { (name, bytes) -> zip.putNextEntry(ZipEntry("$PREFS_DIR/$name")); zip.write(bytes); zip.closeEntry() }
-                accelIn.forEach { f -> zip.putNextEntry(ZipEntry("$ACCEL_DIR/${f.name}")); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
+                dbFiles.forEach { f -> zip.putNextEntry(ZipEntry("$DB_DIR/${f.name}")); f.inputStream().use { copyChecked(it, zip, checkCancelled) }; zip.closeEntry() }
+                prefs.forEach { (name, bytes) -> checkCancelled(); zip.putNextEntry(ZipEntry("$PREFS_DIR/$name")); zip.write(bytes); zip.closeEntry() }
+                accelIn.forEach { f -> zip.putNextEntry(ZipEntry("$ACCEL_DIR/${f.name}")); f.inputStream().use { copyChecked(it, zip, checkCancelled) }; zip.closeEntry() }
             }
             return manifest
         } finally {

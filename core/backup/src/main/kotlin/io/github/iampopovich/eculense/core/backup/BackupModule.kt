@@ -5,6 +5,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -19,6 +20,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
@@ -63,6 +65,15 @@ class BackupPrefs(private val store: DataStore<Preferences>) {
     val folderUri: Flow<String?> = store.data.map { it[FOLDER] }
     val includeAiChat: Flow<Boolean> = store.data.map { it[AI_CHAT] ?: false }
 
+    /**
+     * D3: SAF document of an export that has not finished (set before it starts, cleared on success). Survives a process
+     * kill, so the reminder (notification + prompt on the Backup screen) comes back until Retry succeeds or Dismiss.
+     */
+    val unfinishedExport: Flow<String?> = store.data.map { it[UNFINISHED_EXPORT] }
+
+    /** The «Backup not finished» notification for [unfinishedExport] was already posted (no repeat on every start). */
+    val unfinishedExportNotified: Flow<Boolean> = store.data.map { it[UNFINISHED_NOTIFIED] ?: false }
+
     suspend fun setFolder(uri: String?) {
         store.edit { if (uri == null) it.remove(FOLDER) else it[FOLDER] = uri }
     }
@@ -71,24 +82,72 @@ class BackupPrefs(private val store: DataStore<Preferences>) {
         store.edit { it[AI_CHAT] = value }
     }
 
+    suspend fun setUnfinishedExport(uri: String?) {
+        store.edit {
+            if (uri == null) it.remove(UNFINISHED_EXPORT) else it[UNFINISHED_EXPORT] = uri
+            it.remove(UNFINISHED_NOTIFIED)
+        }
+    }
+
+    suspend fun setUnfinishedExportNotified() {
+        store.edit { it[UNFINISHED_NOTIFIED] = true }
+    }
+
     private companion object {
         val FOLDER = stringPreferencesKey("carscanner_folder")
         val AI_CHAT = booleanPreferencesKey("include_ai_chat")
+        val UNFINISHED_EXPORT = stringPreferencesKey("unfinished_export_uri")
+        val UNFINISHED_NOTIFIED = booleanPreferencesKey("unfinished_export_notified")
     }
 }
 
 /** ECULense copy via SAF: Uri from «Save as» / the picked file. */
 interface BackupService {
+    /** Stoppable: cancelling the caller stops between chunks; the partial document stays (D3: Dismiss deletes it). */
     suspend fun export(uri: Uri, includeAiChat: Boolean): BackupManifest
     suspend fun inspect(uri: Uri): BackupManifest
     suspend fun restore(uri: Uri): RestoreResult
     /** Restart after restore: database and settings have changed, the process starts over. */
     fun restartApp()
+
+    /** D3: show (or remove) the «Backup not finished» notification. */
+    fun unfinishedExportNotice(show: Boolean) = Unit
+
+    /** D3: invalidate an unfinished backup — delete the partial document (already gone is fine), release its access. */
+    suspend fun discardDocument(uri: String) = Unit
+
+    /** A finished backup document: the write access kept for a possible Dismiss is no longer needed. */
+    fun releaseDocument(uri: String) = Unit
+}
+
+/** D3: an export the previous process did not finish (killed) gets its notification on the next app start, once. */
+suspend fun remindUnfinishedExport(prefs: BackupPrefs, service: BackupService) {
+    if (prefs.unfinishedExport.first() != null && !prefs.unfinishedExportNotified.first()) {
+        service.unfinishedExportNotice(true)
+        prefs.setUnfinishedExportNotified()
+    }
 }
 
 internal class AndroidBackupService(private val context: Context, private val backup: EcuBackup) : BackupService {
     override suspend fun export(uri: Uri, includeAiChat: Boolean): BackupManifest = withContext(Dispatchers.IO) {
-        (context.contentResolver.openOutputStream(uri, "wt") ?: throw BackupRejectedException(BackupProblem.CannotCreateFile)).use { backup.export(it, includeAiChat) }
+        val job = coroutineContext.job
+        (context.contentResolver.openOutputStream(uri, "wt") ?: throw BackupRejectedException(BackupProblem.CannotCreateFile))
+            .use { backup.export(it, includeAiChat) { job.ensureActive() } }
+    }
+
+    override fun unfinishedExportNotice(show: Boolean) = BackupNotices.unfinishedExport(context, show)
+
+    override suspend fun discardDocument(uri: String) = withContext(Dispatchers.IO) {
+        val doc = Uri.parse(uri)
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, doc) }
+            .onFailure { android.util.Log.i("EcuBackup", "partial backup not deleted (already gone or no access): ${it.javaClass.simpleName}") }
+        releaseDocument(uri)
+    }
+
+    override fun releaseDocument(uri: String) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
     }
 
     override suspend fun inspect(uri: Uri): BackupManifest = withContext(Dispatchers.IO) {

@@ -13,6 +13,7 @@ import io.github.iampopovich.eculense.core.backup.ImportWorkState
 import io.github.iampopovich.eculense.core.backup.RestoreResult
 import io.github.iampopovich.eculense.core.backup.StorageService
 import io.github.iampopovich.eculense.core.backup.StorageSizes
+import io.github.iampopovich.eculense.core.backup.remindUnfinishedExport
 import io.github.iampopovich.eculense.core.data.ImportHistoryItem
 import io.github.iampopovich.eculense.core.data.ImportHistoryRepository
 import io.github.iampopovich.eculense.core.ui.UiText
@@ -23,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -74,8 +76,17 @@ private class FakeBackup : BackupService {
     val gate = CompletableDeferred<Unit>().apply { complete(Unit) }
     /** Holds a restore «in progress» until completed (Stop tests). */
     var restoreGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+    /** Holds an export «in progress» until completed (Stop tests). */
+    var exportGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+    val notices = mutableListOf<Boolean>()
+    val discarded = mutableListOf<String>()
+    val released = mutableListOf<String>()
+    override fun unfinishedExportNotice(show: Boolean) { notices += show }
+    override suspend fun discardDocument(uri: String) { discarded += uri }
+    override fun releaseDocument(uri: String) { released += uri }
     override suspend fun export(uri: Uri, includeAiChat: Boolean): BackupManifest {
         exports += includeAiChat
+        exportGate.await()
         failure?.let { throw it }
         return manifest
     }
@@ -227,6 +238,61 @@ class BackupViewModelTest {
         assertEquals(UiText.Res(R.string.backup_restore_stopped), vm.state.value.copy.message)
         assertTrue(backup.restored.isEmpty())
         assertEquals(0, backup.restarts)
+    }
+
+    @Test
+    fun `Stop during an export remembers it, notifies and shows the prompt, Dismiss deletes the partial file`() = runBlocking {
+        val prefs = prefs()
+        val vm = vm(prefs)
+        backup.exportGate = CompletableDeferred()
+        vm.export(uri)
+        await("busy") { vm.state.value.copy.busy }
+        // remembered before the first byte: a process kill here leaves the flag for the next start
+        assertEquals(uri.toString(), prefs.unfinishedExport.first())
+        assertFalse("no prompt while the export runs", vm.state.value.showUnfinishedExport)
+        vm.stopCopy()
+        await("prompt") { vm.state.value.showUnfinishedExport }
+        assertEquals(UiText.Res(R.string.backup_export_stopped), vm.state.value.copy.message)
+        assertEquals(true, backup.notices.last())
+        assertTrue(prefs.unfinishedExportNotified.first())
+        assertEquals(uri.toString(), vm.state.value.unfinishedExport)
+
+        vm.dismissUnfinishedExport()
+        await("dismissed") { vm.state.value.unfinishedExport == null }
+        assertEquals(listOf(uri.toString()), backup.discarded)
+        assertEquals(false, backup.notices.last())
+    }
+
+    @Test
+    fun `a failed export reminds too, Retry with a new file drops the old partial one, success clears the reminder`() = runBlocking {
+        val prefs = prefs()
+        val vm = vm(prefs)
+        backup.failure = IllegalStateException("disk full")
+        vm.export(uri)
+        await("prompt") { vm.state.value.showUnfinishedExport }
+        assertEquals(UiText.Raw("disk full"), vm.state.value.copy.message)
+        assertEquals(true, backup.notices.last())
+
+        backup.failure = null
+        val second = Uri.parse("content://test/backup-2.eculense")
+        vm.export(second) // Retry: the SAF picker gave a new document
+        await("finished") { vm.state.value.unfinishedExport == null && !vm.state.value.copy.busy }
+        assertEquals(listOf(uri.toString()), backup.discarded)
+        assertEquals(listOf(second.toString()), backup.released)
+        assertNull(prefs.unfinishedExport.first())
+        assertFalse(vm.state.value.showUnfinishedExport)
+    }
+
+    @Test
+    fun `an export killed with the process is notified once on the next start`() = runBlocking {
+        val prefs = prefs()
+        prefs.setUnfinishedExport(uri.toString()) // what a killed export leaves
+        remindUnfinishedExport(prefs, backup)
+        remindUnfinishedExport(prefs, backup)
+        assertEquals(listOf(true), backup.notices)
+        // the screen shows the prompt from the same flag
+        val vm = vm(prefs)
+        await("prompt") { vm.state.value.showUnfinishedExport }
     }
 
     @Test
