@@ -37,14 +37,28 @@ class SessionsScreenTest {
     }
 
     @Test
-    fun rowOpensAndDeletes() {
+    fun rowOpensAndDeleteAsksFirst() {
         val opened = mutableListOf<Long>()
-        val deleted = mutableListOf<Long>()
-        rule.setContent { SessionsScreen(listOf(trip), onOpen = { opened += it.id }, onDelete = { deleted += it.id }) }
+        val requested = mutableListOf<Long>()
+        rule.setContent { SessionsScreen(listOf(trip), onOpen = { opened += it.id }, onDelete = { requested += it.id }) }
         rule.onNodeWithText("Test trip").performClick()
         rule.onNodeWithText(string(CoreUiR.string.common_delete)).performClick()
         assertEquals(listOf(7L), opened)
-        assertEquals(listOf(7L), deleted)
+        // the row button only requests the dialog; deletion itself happens on its confirm button
+        assertEquals(listOf(7L), requested)
+    }
+
+    @Test
+    fun deleteDialogNamesTheRecordingAndConfirmsOrCancels() {
+        var confirmed = 0
+        var dismissed = 0
+        rule.setContent { DeleteRecordingDialog(trip, onConfirm = { confirmed++ }, onDismiss = { dismissed++ }) }
+        rule.onNodeWithText(string(R.string.sessions_delete_title)).assertExists()
+        rule.onNodeWithText("Test trip", substring = true).assertExists()
+        rule.onNodeWithText(string(CoreUiR.string.common_cancel)).performClick()
+        rule.onNodeWithText(string(CoreUiR.string.common_delete)).performClick()
+        assertEquals(1, dismissed)
+        assertEquals(1, confirmed)
     }
 
     @Test

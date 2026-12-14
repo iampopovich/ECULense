@@ -43,8 +43,23 @@ internal class SessionsViewModel(
     val sessions: StateFlow<List<Session>?> =
         repository.observeSessions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun delete(id: Long) {
-        viewModelScope.launch { repository.delete(id) }
+    /** Recording waiting for the user's confirmation in the delete dialog; null = no dialog. */
+    private val _pendingDelete = MutableStateFlow<Session?>(null)
+    val pendingDelete: StateFlow<Session?> = _pendingDelete.asStateFlow()
+
+    /** Delete is destructive (the recording and its derived trip go together): ask first. */
+    fun requestDelete(session: Session) {
+        _pendingDelete.value = session
+    }
+
+    fun dismissDelete() {
+        _pendingDelete.value = null
+    }
+
+    fun confirmDelete() {
+        val session = _pendingDelete.value ?: return
+        _pendingDelete.value = null
+        viewModelScope.launch { repository.delete(session.id) }
     }
 }
 

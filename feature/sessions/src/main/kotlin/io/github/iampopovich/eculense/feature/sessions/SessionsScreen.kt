@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import io.github.iampopovich.eculense.core.ui.R as CoreUiR
 @Composable
 internal fun SessionsRoute(viewModel: SessionsViewModel = koinViewModel()) {
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val pendingDelete by viewModel.pendingDelete.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val koin = getKoin()
     // import lives in :feature:backup; without it (feature removed from the build) there's simply no button
@@ -39,8 +41,23 @@ internal fun SessionsRoute(viewModel: SessionsViewModel = koinViewModel()) {
     SessionsScreen(
         sessions,
         onOpen = { navigator.navigate(SessionDetailDestination(it.id)) },
-        onDelete = { viewModel.delete(it.id) },
+        onDelete = viewModel::requestDelete,
         onImport = if (hasBackup) ({ navigator.navigate(BackupDestination) }) else null,
+    )
+    pendingDelete?.let { session ->
+        DeleteRecordingDialog(session, onConfirm = viewModel::confirmDelete, onDismiss = viewModel::dismissDelete)
+    }
+}
+
+/** Confirmation for the destructive Delete: names the recording and says its trip goes too (no undo). */
+@Composable
+internal fun DeleteRecordingDialog(session: Session, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sessions_delete_title)) },
+        text = { Text(stringResource(R.string.sessions_delete_text, session.name)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(CoreUiR.string.common_delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(CoreUiR.string.common_cancel)) } },
     )
 }
 

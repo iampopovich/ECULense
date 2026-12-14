@@ -130,13 +130,29 @@ class SessionsViewModelTest {
         }
 
     @Test
-    fun `the list follows the repository and delete removes a recording`() {
+    fun `the list follows the repository and delete removes a recording only after confirmation`() {
         val repo = MemSessions(sessions, readings)
         val vm = SessionsViewModel(repo)
         scope.launch(Dispatchers.Unconfined) { vm.sessions.collect {} }
         await("loaded") { vm.sessions.value?.size == 2 }
-        vm.delete(8)
+        vm.requestDelete(sessions[1])
+        assertEquals("the dialog names the recording", 8L, vm.pendingDelete.value?.id)
+        assertEquals("nothing deleted before confirmation", listOf(7L, 8L), repo.all.value.map { it.id })
+        vm.confirmDelete()
+        assertNull("dialog closed", vm.pendingDelete.value)
         await("deleted") { vm.sessions.value?.map { it.id } == listOf(7L) }
+    }
+
+    @Test
+    fun `dismissing the delete dialog keeps the recording`() {
+        val repo = MemSessions(sessions, readings)
+        val vm = SessionsViewModel(repo)
+        vm.requestDelete(sessions[0])
+        vm.dismissDelete()
+        assertNull(vm.pendingDelete.value)
+        vm.confirmDelete() // no pending recording: a stray confirm is a no-op
+        Thread.sleep(50)
+        assertEquals(listOf(7L, 8L), repo.all.value.map { it.id })
     }
 
     @Test
