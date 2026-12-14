@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug build installs next to the release app (package suffix .debug): a distinct launcher label tells them
+         apart. Same text in every language, like the release name. -->
+    <string name="app_name" translatable="false">ECULense Debug</string>
+</resources>

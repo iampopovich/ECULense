@@ -35,6 +35,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Own package and data: the debug APK installs side by side with the release app, so test runs
+            // (pm clear, demo data, reinstalls) never touch the user's real records. Authorities use ${applicationId}.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {

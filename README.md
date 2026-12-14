@@ -121,6 +121,8 @@
 ./gradlew :app:assembleCloudRelease :app:assembleLocalRelease
 ```
 
+Debug-сборки ставятся рядом с обычной как отдельное приложение `io.github.iampopovich.eculense.debug` («ECULense Debug») со своими данными, так что тесты и демо-режим не трогают основную установку. Перенести данные между ними можно резервной копией `.eculense`.
+
 Полной сборке нужно около 4 ГБ памяти под Gradle, это уже прописано в `gradle.properties`.
 
 Релиз: добавьте раздел версии в [CHANGELOG.md](CHANGELOG.md) и запушьте тег (`git tag 0.2.0 && git push origin 0.2.0`). CI соберёт обе APK, подпишет ключом из секретов репозитория и создаст черновик релиза с заметками из ченджлога (`.github/workflows/release.yml`).
