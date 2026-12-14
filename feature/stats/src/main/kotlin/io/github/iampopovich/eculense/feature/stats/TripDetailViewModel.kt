@@ -151,8 +151,14 @@ internal class TripDetailViewModel(
         val dir = exportDir ?: return null
         return withContext(Dispatchers.IO) {
             val f = ExportFiles.fresh(dir, "ecu-accel-$id.csv")
-            logger.attempt("EcuStats", "accelerometer CSV export of recording $id") { cal.writeCsv(id, f) }
-                .getOrNull()?.takeIf { it > 0 }?.let { f }
+            try {
+                logger.attempt("EcuStats", "accelerometer CSV export of recording $id") { cal.writeCsv(id, f) }
+                    .getOrNull()?.takeIf { it > 0 }?.let { f }
+                    ?: null.also { f.delete() } // P10: failed or empty export leaves no file behind
+            } catch (e: Throwable) {
+                f.delete() // cancelled (screen left): no half-written CSV
+                throw e
+            }
         }
     }
 
