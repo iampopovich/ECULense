@@ -174,13 +174,15 @@ internal class TripDetailViewModel(
         ): Triple<List<Series>, DrivingStyle?, Double?> {
             val inTrip = readings.filter { it.timestampMs in trip.startedAtMs..trip.endedAtMs }.ifEmpty { readings }
             if (inTrip.isEmpty()) return Triple(emptyList(), null, null)
-            val t0 = inTrip.minOf { it.timestampMs }
             val series = CHARTED.mapNotNull { id ->
                 val pts = inTrip.filter { it.sensorId == id }.sortedBy { it.timestampMs }
                 if (pts.size < 2) return@mapNotNull null
                 val step = maxOf(1, pts.size / MAX_POINTS)
                 val thin = pts.filterIndexed { i, _ -> i % step == 0 }
-                Series(id, thin.map { (it.timestampMs - t0) / 1000.0 }, thin.map { it.value })
+                // x from the series' own first sample: Vico labels the bottom axis at minX + n*step, so a series
+                // polled 150 ms after the first sensor of the cycle showed "600.15", "1200.15" instead of 600, 1200.
+                val first = thin.first().timestampMs
+                Series(id, thin.map { (it.timestampMs - first) / 1000.0 }, thin.map { it.value })
             }
             val style = DrivingStyleRules.evaluate(
                 inTrip.filter { it.sensorId == SensorIds.SPEED || it.sensorId == SensorIds.RPM }.sortedBy { it.timestampMs }
