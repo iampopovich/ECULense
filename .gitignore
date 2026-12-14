@@ -36,3 +36,6 @@ google-services.json
 
 # macOS
 .DS_Store
+
+# Python bytecode (tools/ scripts)
+__pycache__/
