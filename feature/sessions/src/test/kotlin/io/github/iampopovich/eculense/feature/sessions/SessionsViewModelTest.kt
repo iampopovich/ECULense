@@ -134,9 +134,17 @@ class SessionsViewModelTest {
         val repo = MemSessions(sessions, readings)
         val vm = SessionsViewModel(repo)
         scope.launch(Dispatchers.Unconfined) { vm.sessions.collect {} }
-        await("loaded") { vm.sessions.value.size == 2 }
+        await("loaded") { vm.sessions.value?.size == 2 }
         vm.delete(8)
-        await("deleted") { vm.sessions.value.map { it.id } == listOf(7L) }
+        await("deleted") { vm.sessions.value?.map { it.id } == listOf(7L) }
+    }
+
+    @Test
+    fun `the list is null until the first read, then a real empty list`() {
+        val vm = SessionsViewModel(MemSessions(emptyList(), emptyMap()))
+        assertNull("loading, no empty-state text yet", vm.sessions.value)
+        scope.launch(Dispatchers.Unconfined) { vm.sessions.collect {} }
+        await("loaded empty") { vm.sessions.value == emptyList<Session>() }
     }
 
     @Test

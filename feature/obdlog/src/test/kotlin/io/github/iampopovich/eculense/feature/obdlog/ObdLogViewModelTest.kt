@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -33,16 +34,24 @@ class ObdLogViewModelTest {
     }
 
     @Test
+    fun `entries are null until the first snapshot`() = runTest {
+        val vm = ObdLogViewModel(RingTrafficLog(clock = { 0L }), FakePrefs(), files = null, refreshMs = 0)
+        assertNull(vm.entries.value)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.entries.collect {} }
+        assertEquals(0, vm.entries.first { it != null }!!.size)
+    }
+
+    @Test
     fun `entries come newest first and clear empties them`() = runTest {
         val log = RingTrafficLog(clock = { 0L })
         val vm = ObdLogViewModel(log, FakePrefs(), files = null, refreshMs = 0)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.entries.collect {} }
         log.record(TrafficDirection.TX, "010C\r".encodeToByteArray())
         log.record(TrafficDirection.RX, "410C1AF8\r\r>".encodeToByteArray(), 40)
-        val entries = vm.entries.first { it.size == 2 }
+        val entries = vm.entries.first { it?.size == 2 }!!
         assertEquals(listOf(TrafficDirection.RX, TrafficDirection.TX), entries.map { it.direction })
         vm.clear()
-        assertEquals(0, vm.entries.first { it.isEmpty() }.size)
+        assertEquals(0, vm.entries.first { it?.isEmpty() == true }!!.size)
     }
 
     @Test

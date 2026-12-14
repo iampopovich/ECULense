@@ -23,6 +23,7 @@ import io.github.iampopovich.eculense.core.navigation.LocalNavigator
 import io.github.iampopovich.eculense.core.navigation.RouteHandler
 import io.github.iampopovich.eculense.core.navigation.SessionDetailDestination
 import io.github.iampopovich.eculense.core.ui.EcuDates
+import io.github.iampopovich.eculense.core.ui.isLoadedAndEmpty
 import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
 import io.github.iampopovich.eculense.core.ui.R as CoreUiR
@@ -44,7 +45,7 @@ internal fun SessionsRoute(viewModel: SessionsViewModel = koinViewModel()) {
 
 @Composable
 internal fun SessionsScreen(
-    sessions: List<Session>,
+    sessions: List<Session>?,
     onOpen: (Session) -> Unit,
     onDelete: (Session) -> Unit,
     modifier: Modifier = Modifier,
@@ -56,7 +57,9 @@ internal fun SessionsScreen(
                 Text(stringResource(R.string.sessions_import))
             }
         }
-        if (sessions.isEmpty()) {
+        // null = still loading: show nothing rather than flash the empty-state text
+        if (sessions == null) return@Column
+        if (sessions.isLoadedAndEmpty()) {
             Text(stringResource(R.string.sessions_empty), Modifier.padding(16.dp))
             return@Column
         }

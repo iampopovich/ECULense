@@ -39,8 +39,9 @@ import java.io.File
 internal class SessionsViewModel(
     private val repository: SessionRepository,
 ) : ViewModel() {
-    val sessions: StateFlow<List<Session>> =
-        repository.observeSessions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Newest first; null until the first read finished (the screen shows no «no recordings» text while loading). */
+    val sessions: StateFlow<List<Session>?> =
+        repository.observeSessions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun delete(id: Long) {
         viewModelScope.launch { repository.delete(id) }

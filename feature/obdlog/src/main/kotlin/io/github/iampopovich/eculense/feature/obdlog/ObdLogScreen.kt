@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iampopovich.eculense.core.obd.TrafficDirection
 import io.github.iampopovich.eculense.core.obd.TrafficEntry
+import io.github.iampopovich.eculense.core.ui.isLoadedAndEmpty
 import io.github.iampopovich.eculense.core.ui.R as CoreUiR
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
@@ -64,13 +65,14 @@ internal fun ObdLogRoute(viewModel: ObdLogViewModel = koinViewModel()) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ObdLogScreen(
-    entries: List<TrafficEntry>,
+    entries: List<TrafficEntry>?,
     recording: Boolean,
     onRecordingChange: (Boolean) -> Unit,
     onShare: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasEntries = !entries.isNullOrEmpty()
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -82,12 +84,14 @@ internal fun ObdLogScreen(
         }
         Text(stringResource(R.string.obdlog_record_hint), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onShare, enabled = entries.isNotEmpty()) { Text(stringResource(R.string.obdlog_share)) }
-            OutlinedButton(onClick = onClear, enabled = entries.isNotEmpty()) { Text(stringResource(R.string.obdlog_clear)) }
+            OutlinedButton(onClick = onShare, enabled = hasEntries) { Text(stringResource(R.string.obdlog_share)) }
+            OutlinedButton(onClick = onClear, enabled = hasEntries) { Text(stringResource(R.string.obdlog_clear)) }
         }
+        // null = first snapshot not taken yet: no count and no empty-state text
+        if (entries == null) return@Column
         Text(stringResource(R.string.obdlog_count, entries.size), style = MaterialTheme.typography.labelLarge)
         HorizontalDivider()
-        if (entries.isEmpty()) {
+        if (entries.isLoadedAndEmpty()) {
             Text(stringResource(R.string.obdlog_empty))
         } else {
             LazyColumn(Modifier.fillMaxSize()) {

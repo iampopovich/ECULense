@@ -21,14 +21,17 @@ internal class ObdLogViewModel(
     private val refreshMs: Long = 300,
 ) : ViewModel() {
 
-    /** Newest first; refreshed at most every [refreshMs] (StateFlow is conflated, the delay throttles). */
-    val entries: StateFlow<List<TrafficEntry>> = log.revision
+    /**
+     * Newest first; refreshed at most every [refreshMs] (StateFlow is conflated, the delay throttles). Null until the
+     * first snapshot was taken, so the screen doesn't flash «no entries» on open.
+     */
+    val entries: StateFlow<List<TrafficEntry>?> = log.revision
         .transform {
             emit(log.snapshot().asReversed())
             delay(refreshMs)
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val recording: StateFlow<Boolean> = log.enabled
 
