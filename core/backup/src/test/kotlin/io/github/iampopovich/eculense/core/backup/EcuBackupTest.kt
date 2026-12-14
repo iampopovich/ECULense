@@ -256,4 +256,108 @@ class EcuBackupTest {
         }
         assertFalse(File(b.parentFile, "evil.txt").exists())
     }
+
+    /** Device B with its own data (1 session, settings with a key, one accel log) — what a stopped restore must keep. */
+    private fun deviceB(): Pair<File, EcuBackup> {
+        val b = tmp.newFolder("b")
+        val bDb = File(b, "databases/ecu.db")
+        sql(bDb, "CREATE TABLE sessions (id INTEGER PRIMARY KEY, name TEXT)", "INSERT INTO sessions (name) VALUES ('своя')", "PRAGMA user_version = 6")
+        val bStore = File(b, "datastore").apply { mkdirs() }
+        prefs(bStore, "vehicle") { it[activeCar] = 9 }
+        val bAccel = File(b, "files/accel").apply { mkdirs() }
+        File(bAccel, "5.bin").writeBytes(ByteArray(10) { 5 })
+        return b to backup(b, bDb, File(b, "databases/ai_chat.db"), bStore, accel = bAccel)
+    }
+
+    private fun exportA(): ByteArray {
+        val (db, chat, store) = deviceA()
+        val accel = File(db.parentFile.parentFile, "files/accel").apply { mkdirs() }
+        File(accel, "1.bin").writeBytes(ByteArray(300) { 1 })
+        return ByteArrayOutputStream().also { backup(db.parentFile.parentFile, db, chat, store, accel = accel).export(it, includeAiChat = false) }.toByteArray()
+    }
+
+    private fun assertBUnchanged(b: File) {
+        assertEquals(1, count(File(b, "databases/ecu.db"), "sessions"))
+        assertEquals(9L, read(File(b, "datastore"), "vehicle")[activeCar])
+        assertEquals(setOf("5.bin"), File(b, "files/accel").list()!!.toSet())
+    }
+
+    @Test
+    fun `a stop before the swap leaves the current data and no staging behind`() {
+        val zip = exportA()
+        val (b, restore) = deviceB()
+        // stop at every possible check point: the data never changes, the staging is always removed
+        var stops = 0
+        for (stopAt in 1..50) {
+            var calls = 0
+            val result = runCatching {
+                restore.restore(ByteArrayInputStream(zip)) { if (++calls == stopAt) throw kotlinx.coroutines.CancellationException("stop") }
+            }
+            if (result.isSuccess) break
+            stops++
+            assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertBUnchanged(b)
+            assertFalse("staging removed after stop #$stopAt", File(b, "cache/restore-staging").exists())
+        }
+        assertTrue("several stop points were exercised: $stops", stops >= 4)
+        // the run that was not stopped replaced everything
+        assertEquals(2, count(File(b, "databases/ecu.db"), "sessions"))
+        assertEquals(2L, read(File(b, "datastore"), "vehicle")[activeCar])
+        assertEquals(setOf("1.bin"), File(b, "files/accel").list()!!.toSet())
+    }
+
+    @Test
+    fun `a broken archive fails before the swap and keeps the current data`() {
+        val zip = exportA()
+        val (b, restore) = deviceB()
+        val truncated = zip.copyOf(zip.size / 2)
+        assertTrue(runCatching { restore.restore(ByteArrayInputStream(truncated)) }.isFailure)
+        assertBUnchanged(b)
+        assertFalse(File(b, "cache/restore-staging").exists())
+    }
+
+    @Test
+    fun `staging left by a killed restore is deleted on the next start and the old data is used`() {
+        val zip = exportA()
+        val (b, restore) = deviceB()
+        // simulate a kill during unpacking: staging with half the files, no commit marker
+        val staging = File(b, "cache/restore-staging/files/databases").apply { mkdirs() }
+        File(staging, "ecu.db").writeBytes(zip.copyOf(100))
+        assertEquals(RestoreStaging.Recovery.DISCARDED, restore.recoverInterruptedRestore())
+        assertFalse(File(b, "cache/restore-staging").exists())
+        assertBUnchanged(b)
+        assertEquals(RestoreStaging.Recovery.NOTHING, restore.recoverInterruptedRestore())
+    }
+
+    @Test
+    fun `a kill after the commit marker finishes the swap on the next start`() {
+        val zip = exportA()
+        val (b, _) = deviceB()
+        val bDb = File(b, "databases/ecu.db")
+        val bStore = File(b, "datastore")
+        val bAccel = File(b, "files/accel")
+        // Stage the validated backup the way restore() does, write the commit marker, then "die" before the renames.
+        val staged = RestoreStaging(File(b, "cache/restore-staging"), mapOf("ecu.db" to bDb), bStore, bAccel)
+        val scratch = backup(b, File(b, "scratch/ecu.db"), File(b, "scratch/ai_chat.db"), File(b, "scratch/datastore"), accel = File(b, "scratch/accel"))
+        val manifest = scratch.inspect(ByteArrayInputStream(zip))
+        val files = staged.prepare()
+        java.util.zip.ZipInputStream(ByteArrayInputStream(zip)).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (e.name == "manifest.json") continue
+                File(files, e.name).apply { parentFile.mkdirs() }.writeBytes(z.readBytes())
+            }
+        }
+        // the marker is written (same format as commit()) but the process dies before the renames
+        File(b, "cache/restore-staging/COMMIT").writeText(
+            (manifest.databases.map { "db:$it" } + manifest.datastore.map { "prefs:$it" } + manifest.accelFiles.map { "accel:$it" }).joinToString("\n"),
+        )
+        // and one file was already moved before the kill (idempotent finish)
+        java.nio.file.Files.move(File(files, "accel/1.bin").toPath(), File(bAccel, "1.bin").toPath())
+        assertEquals(RestoreStaging.Recovery.COMPLETED, staged.recover())
+        assertEquals(2, count(bDb, "sessions"))
+        assertEquals(2L, read(bStore, "vehicle")[activeCar])
+        assertEquals(setOf("1.bin"), bAccel.list()!!.toSet())
+        assertFalse(File(b, "cache/restore-staging").exists())
+    }
 }

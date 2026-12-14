@@ -78,6 +78,7 @@ internal fun BackupRoute(viewModel: BackupViewModel = koinViewModel()) {
         onConfirmRestore = viewModel::confirmRestore,
         onDismissRestore = viewModel::dismissRestore,
         onCompact = viewModel::compact,
+        onStopCopy = viewModel::stopCopy,
     )
 }
 
@@ -94,12 +95,13 @@ internal fun BackupScreen(
     onConfirmRestore: () -> Unit = {},
     onDismissRestore: () -> Unit = {},
     onCompact: () -> Unit = {},
+    onStopCopy: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text(stringResource(R.string.backup_hub_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)) }
         item { CarScannerCard(state, onPickFile, onPickFolder, onImportNewest, onCancelImport) }
-        item { CopyCard(state, onIncludeAiChat, onExport, onRestore) }
+        item { CopyCard(state, onIncludeAiChat, onExport, onRestore, onStopCopy) }
         state.storage?.let { sizes -> item(key = "storage") { StorageCard(sizes, state.compact, state.recording, onCompact) } }
         item { Text(stringResource(R.string.backup_history_title), style = MaterialTheme.typography.titleMedium) }
         if (state.history.isEmpty()) {
@@ -194,7 +196,7 @@ private fun CarScannerCard(state: BackupUiState, onPickFile: () -> Unit, onPickF
 }
 
 @Composable
-private fun CopyCard(state: BackupUiState, onIncludeAiChat: (Boolean) -> Unit, onExport: () -> Unit, onRestore: () -> Unit) {
+private fun CopyCard(state: BackupUiState, onIncludeAiChat: (Boolean) -> Unit, onExport: () -> Unit, onRestore: () -> Unit, onStop: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.backup_copy_title), style = MaterialTheme.typography.titleMedium)
@@ -208,7 +210,10 @@ private fun CopyCard(state: BackupUiState, onIncludeAiChat: (Boolean) -> Unit, o
                 FilledTonalButton(onClick = onExport, enabled = !state.copy.busy) { Text(stringResource(R.string.backup_save_copy)) }
                 OutlinedButton(onClick = onRestore, enabled = !state.copy.busy && !state.importing) { Text(stringResource(R.string.backup_restore)) }
             }
-            if (state.copy.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.copy.busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                OutlinedButton(onClick = onStop) { Text(stringResource(R.string.backup_stop)) }
+            }
             state.copy.message?.let { Text(it.asString()) }
         }
     }

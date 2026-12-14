@@ -49,6 +49,8 @@
     <string name="backup_saved">Копия сохранена: база данных, настройки. Ключи API и токены в копию не входят.</string>
     <string name="backup_saved_with_chat">Копия сохранена: база данных, история чата ИИ, настройки. Ключи API и токены в копию не входят.</string>
     <string name="backup_restored">Копия восстановлена, приложение перезапускается…</string>
+    <string name="backup_stop">Остановить</string>
+    <string name="backup_restore_stopped">Восстановление остановлено. Текущие данные не изменились.</string>
     <string name="backup_rejected_not_eculense">Это не резервная копия ECULense</string>
     <string name="backup_rejected_unknown_format">Неизвестный формат копии</string>
     <string name="backup_rejected_newer">Копия сделана более новой версией приложения (схема %1$d, у этой версии %2$d). Обновите ECULense.</string>

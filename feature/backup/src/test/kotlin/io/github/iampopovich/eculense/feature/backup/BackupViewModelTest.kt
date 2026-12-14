@@ -72,6 +72,8 @@ private class FakeBackup : BackupService {
     var restarts = 0
     var exports = mutableListOf<Boolean>()
     val gate = CompletableDeferred<Unit>().apply { complete(Unit) }
+    /** Holds a restore «in progress» until completed (Stop tests). */
+    var restoreGate = CompletableDeferred<Unit>().apply { complete(Unit) }
     override suspend fun export(uri: Uri, includeAiChat: Boolean): BackupManifest {
         exports += includeAiChat
         failure?.let { throw it }
@@ -80,6 +82,7 @@ private class FakeBackup : BackupService {
     override suspend fun inspect(uri: Uri): BackupManifest = failure?.let { throw it } ?: manifest
     override suspend fun restore(uri: Uri): RestoreResult {
         failure?.let { throw it }
+        restoreGate.await()
         restored += uri
         return RestoreResult(manifest, null)
     }
@@ -209,6 +212,21 @@ class BackupViewModelTest {
         assertEquals(listOf(uri), backup.restored)
         assertEquals(1, backup.restarts)
         assertEquals(UiText.Res(R.string.backup_restored), vm.state.value.copy.message)
+    }
+
+    @Test
+    fun `Stop during a restore ends it with the unchanged-data message and no restart`() {
+        val vm = vm()
+        vm.pickRestore(uri)
+        await("pending") { vm.state.value.copy.pendingRestore != null && !vm.state.value.copy.busy }
+        backup.restoreGate = CompletableDeferred()
+        vm.confirmRestore()
+        await("busy") { vm.state.value.copy.busy }
+        vm.stopCopy()
+        await("stopped") { !vm.state.value.copy.busy }
+        assertEquals(UiText.Res(R.string.backup_restore_stopped), vm.state.value.copy.message)
+        assertTrue(backup.restored.isEmpty())
+        assertEquals(0, backup.restarts)
     }
 
     @Test

@@ -17,6 +17,7 @@ import io.github.iampopovich.eculense.core.data.ImportHistoryRepository
 import io.github.iampopovich.eculense.core.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,7 @@ internal class BackupViewModel(
     private val folderInfo = MutableStateFlow<Pair<String?, CbzCandidate?>>(null to null)
     private val copy = MutableStateFlow(CopyState())
     private val sizes = MutableStateFlow<StorageSizes?>(null)
+    private var copyWork: Job? = null
 
     private data class StorageUi(val sizes: StorageSizes?, val compact: CompactState, val recording: Boolean)
 
@@ -138,7 +140,7 @@ internal class BackupViewModel(
         }
     }
 
-    fun pickRestore(uri: Uri) = copyJob {
+    fun pickRestore(uri: Uri) = copyJob(stopped = UiText.Res(R.string.backup_restore_stopped)) {
         val manifest = backup.inspect(uri)
         copy.update { it.copy(pendingRestore = PendingRestore(uri.toString(), manifest)) }
         null
@@ -150,7 +152,8 @@ internal class BackupViewModel(
         val pending = copy.value.pendingRestore ?: return
         if (state.value.importing) return
         copy.update { it.copy(pendingRestore = null) }
-        copyJob {
+        // D2: Stop/failure before the swap leaves the current data as it was (the service discards its staging).
+        copyJob(stopped = UiText.Res(R.string.backup_restore_stopped)) {
             backup.restore(Uri.parse(pending.uri))
             backup.restartApp()
             UiText.Res(R.string.backup_restored)
@@ -159,13 +162,19 @@ internal class BackupViewModel(
 
     fun clearMessage() = copy.update { it.copy(message = null) }
 
-    private fun copyJob(block: suspend () -> UiText?) {
+    /** «Stop» for the running backup export or restore (cooperative: the service checks between chunks). */
+    fun stopCopy() {
+        copyWork?.cancel()
+    }
+
+    private fun copyJob(stopped: UiText? = null, block: suspend () -> UiText?) {
         if (copy.value.busy) return
         copy.update { it.copy(busy = true, message = null) }
-        viewModelScope.launch {
+        copyWork = viewModelScope.launch {
             val message = try {
                 block()
             } catch (e: CancellationException) {
+                copy.update { it.copy(busy = false, message = stopped) }
                 throw e
             } catch (e: BackupRejectedException) {
                 BackupTexts.problem(e.problem)

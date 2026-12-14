@@ -47,6 +47,8 @@
     <string name="backup_saved">Backup saved: database, settings. API keys and tokens are not included.</string>
     <string name="backup_saved_with_chat">Backup saved: database, AI chat history, settings. API keys and tokens are not included.</string>
     <string name="backup_restored">Backup restored, restarting the app…</string>
+    <string name="backup_stop">Stop</string>
+    <string name="backup_restore_stopped">Restore stopped. Your current data was not changed.</string>
     <string name="backup_rejected_not_eculense">This is not an ECULense backup</string>
     <string name="backup_rejected_unknown_format">Unknown backup format</string>
     <string name="backup_rejected_newer">The backup was made by a newer app version (schema %1$d, this version %2$d). Update ECULense.</string>

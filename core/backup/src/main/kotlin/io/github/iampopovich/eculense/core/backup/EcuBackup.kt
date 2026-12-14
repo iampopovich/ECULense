@@ -56,8 +56,14 @@ data class RestoreResult(val manifest: BackupManifest, val migratesFrom: Int?)
  * datastore/<file>.preferences_pb without secrets. Data packs and models are not included (re-downloaded); API keys and
  * tokens — never (they stay on the phone; on restore the current secrets are kept).
  *
- * Restore: check the manifest and schema version (newer — reject, older — Room migrates on startup),
- * close the database, replace files (also deleting the old database's -wal/-shm), then the app restarts.
+ * Restore (D2: never a half-restored state): the whole backup is unpacked, validated and assembled into a staging
+ * directory first (databases, settings merged with this phone's secrets, accelerometer logs) — the current data is not
+ * touched and the user may Stop at any point. Only then, in one step, the databases are closed, a commit marker is written
+ * and the staged files are renamed over the current ones ([RestoreStaging]); the app restarts. Stop/failure before the
+ * marker deletes the staging; a process killed before the marker leaves staging that the next start deletes (old data
+ * is used); killed after the marker — the next start finishes the renames. Newer schema — reject, older — Room migrates.
+ *
+ * [checkCancelled] (export/restore): called between chunks, throws to stop (cooperative cancellation).
  */
 class EcuBackup(
     private val databases: List<DbSource>,
@@ -73,7 +79,14 @@ class EcuBackup(
     /** files/accel (E5-lite); null = not backed up. */
     private val accelDir: File? = null,
     private val accelCapBytes: Long = ACCEL_CAP_BYTES,
+    /** Restore staging: must be on the same filesystem as the targets (renames); the app passes files/restore-staging. */
+    restoreDir: File = File(workDir, "restore-staging"),
 ) {
+    private val restoreStaging = RestoreStaging(restoreDir, databaseTargets, dataStoreDir, accelDir)
+
+    /** App start, before anything opens the database: discard or finish a restore the process did not live through. */
+    fun recoverInterruptedRestore(): RestoreStaging.Recovery = restoreStaging.recover()
+
     fun export(out: OutputStream, includeAiChat: Boolean): BackupManifest {
         val staging = File(workDir, "backup-export").apply { deleteRecursively(); mkdirs() }
         try {
@@ -122,46 +135,39 @@ class EcuBackup(
     }
 
     /** Unpacks and validates the backup without touching current data. */
-    fun inspect(input: InputStream): BackupManifest = unpack(input).let { (manifest, dir) -> dir.deleteRecursively(); manifest }
-
-    fun restore(input: InputStream): RestoreResult {
-        val (manifest, dir) = unpack(input)
-        try {
-            closeDatabases()
-            for (name in manifest.databases) {
-                val target = databaseTargets[name] ?: continue
-                target.parentFile?.mkdirs()
-                SQLITE_SIDE_FILES.forEach { File(target.path + it).delete() }
-                File(dir, "$DB_DIR/$name").copyTo(target, overwrite = true)
-            }
-            dataStoreDir.mkdirs()
-            for (name in manifest.datastore) {
-                val current = File(dataStoreDir, name)
-                // secrets are excluded from the backup — keep the current ones (the API key stays on this phone)
-                val keepSecrets = if (current.exists()) runCatching { PrefsFile.split(current.readBytes()).secret }.getOrDefault(ByteArray(0)) else ByteArray(0)
-                val restored = File(dir, "$PREFS_DIR/$name").readBytes()
-                current.writeBytes(restored + keepSecrets)
-            }
-            // Session ids belong to the restored database: the current phone's files would attach to other trips.
-            accelDir?.let { target ->
-                target.listFiles().orEmpty().filter { it.isFile && ACCEL_NAME.matches(it.name) }.forEach { it.delete() }
-                for (name in manifest.accelFiles) {
-                    val f = File(dir, "$ACCEL_DIR/$name")
-                    if (ACCEL_NAME.matches(name) && f.isFile) f.copyTo(File(target.apply { mkdirs() }, name), overwrite = true)
-                }
-            }
-            return RestoreResult(manifest, manifest.schemaVersion.takeIf { it < schemaVersion })
-        } finally {
-            dir.deleteRecursively()
-        }
+    fun inspect(input: InputStream): BackupManifest {
+        val dir = File(workDir, "backup-inspect")
+        return try { unpack(input, dir) {} } finally { dir.deleteRecursively() }
     }
 
-    private fun unpack(input: InputStream): Pair<BackupManifest, File> {
-        val dir = File(workDir, "backup-restore").apply { deleteRecursively(); mkdirs() }
+    /**
+     * Unpack + validate + assemble into staging (stoppable, current data untouched), then replace the current data in one
+     * step. A [BackupRejectedException], an I/O error or a stop before the swap leaves the current data as it was.
+     */
+    fun restore(input: InputStream, checkCancelled: () -> Unit = {}): RestoreResult {
+        val manifest = try {
+            val files = restoreStaging.prepare()
+            val manifest = unpack(input, files, checkCancelled)
+            restoreStaging.mergeSecrets(manifest.datastore, checkCancelled)
+            checkCancelled() // the last point to stop: from here the current data is replaced
+            manifest
+        } catch (e: Throwable) {
+            restoreStaging.discard()
+            throw e
+        }
+        closeDatabases()
+        restoreStaging.commit(manifest)
+        return RestoreResult(manifest, manifest.schemaVersion.takeIf { it < schemaVersion })
+    }
+
+    private fun unpack(input: InputStream, dir: File, checkCancelled: () -> Unit): BackupManifest {
+        dir.deleteRecursively()
+        dir.mkdirs()
         try {
             var manifestBytes: ByteArray? = null
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
+                    checkCancelled()
                     val e = zip.nextEntry ?: break
                     if (e.isDirectory) continue
                     val name = e.name
@@ -171,7 +177,7 @@ class EcuBackup(
                         (name.startsWith("$ACCEL_DIR/") && ACCEL_NAME.matches(name.substringAfter('/')))
                     if (!allowed) continue // skip foreign and unsafe paths (../)
                     if (name == MANIFEST) manifestBytes = zip.readBytes()
-                    else File(dir, name).apply { parentFile?.mkdirs() }.outputStream().use { zip.copyTo(it) }
+                    else File(dir, name).apply { parentFile?.mkdirs() }.outputStream().use { copyChecked(zip, it, checkCancelled) }
                 }
             }
             val manifest = manifestBytes?.let { runCatching { json.decodeFromString(BackupManifest.serializer(), it.decodeToString()) }.getOrNull() }
@@ -189,8 +195,8 @@ class EcuBackup(
                     throw BackupRejectedException(BackupProblem.BadSettings(name))
                 }
             }
-            return manifest to dir
-        } catch (e: Exception) {
+            return manifest
+        } catch (e: Throwable) {
             dir.deleteRecursively()
             throw e
         }
@@ -203,14 +209,25 @@ class EcuBackup(
         const val AI_CHAT_DB = "ai_chat.db"
         const val EXTENSION = "eculense"
         private const val MANIFEST = "manifest.json"
-        private const val DB_DIR = "databases"
-        private const val PREFS_DIR = "datastore"
+        internal const val DB_DIR = "databases"
+        internal const val PREFS_DIR = "datastore"
         private const val PREFS_SUFFIX = ".preferences_pb"
         private val KNOWN_DATABASES = setOf(MAIN_DB, AI_CHAT_DB)
         private val SAFE_NAME = Regex("[A-Za-z0-9_.-]+")
-        private val SQLITE_SIDE_FILES = listOf("-wal", "-shm", "-journal")
-        private const val ACCEL_DIR = "accel"
-        private val ACCEL_NAME = Regex("[0-9]{1,19}\\.bin")
+        internal val SQLITE_SIDE_FILES = listOf("-wal", "-shm", "-journal")
+        internal const val ACCEL_DIR = "accel"
+        internal val ACCEL_NAME = Regex("[0-9]{1,19}\\.bin")
+
+        /** Copy in 256 KB chunks with a cancellation check between them (Stop for export/restore). */
+        internal fun copyChecked(input: InputStream, out: OutputStream, checkCancelled: () -> Unit) {
+            val buf = ByteArray(256 * 1024)
+            while (true) {
+                checkCancelled()
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+        }
 
         /** Accelerometer logs are ≈ 2 MB per hour of recording: 50 MB ≈ 25 h, more is left on the phone. */
         const val ACCEL_CAP_BYTES = 50L * 1024 * 1024

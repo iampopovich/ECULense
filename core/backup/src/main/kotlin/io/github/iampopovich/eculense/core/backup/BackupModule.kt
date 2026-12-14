@@ -15,8 +15,12 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import io.github.iampopovich.eculense.core.data.CarScannerImporter
 import io.github.iampopovich.eculense.core.database.EcuDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -91,8 +95,15 @@ internal class AndroidBackupService(private val context: Context, private val ba
         (context.contentResolver.openInputStream(uri) ?: throw BackupRejectedException(BackupProblem.CannotOpenFile)).use { backup.inspect(it) }
     }
 
-    override suspend fun restore(uri: Uri): RestoreResult = withContext(Dispatchers.IO) {
-        (context.contentResolver.openInputStream(uri) ?: throw BackupRejectedException(BackupProblem.CannotOpenFile)).use { backup.restore(it) }
+    override suspend fun restore(uri: Uri): RestoreResult {
+        // Stop works until the swap; once the files are being replaced the restore always finishes (NonCancellable), so
+        // the caller's restart that follows can't be skipped by a late Stop.
+        val job = currentCoroutineContext().job
+        return withContext(Dispatchers.IO + NonCancellable) {
+            (context.contentResolver.openInputStream(uri) ?: throw BackupRejectedException(BackupProblem.CannotOpenFile)).use {
+                backup.restore(it) { job.ensureActive() }
+            }
+        }
     }
 
     override fun restartApp() {
@@ -101,6 +112,25 @@ internal class AndroidBackupService(private val context: Context, private val ba
         exitProcess(0)
     }
 }
+
+private const val RESTORE_DIR = "restore-staging"
+
+private fun databaseTargets(context: Context): Map<String, File> = mapOf(
+    EcuBackup.MAIN_DB to context.getDatabasePath(EcuDatabase.FILE_NAME),
+    EcuBackup.AI_CHAT_DB to context.getDatabasePath(EcuBackup.AI_CHAT_DB),
+)
+
+/**
+ * App start, main process, BEFORE Koin (its eager singletons open the database): a restore the process did not live
+ * through is discarded (no commit marker — the old data stays) or finished (marker written — the swap completes). D2.
+ */
+fun recoverInterruptedRestore(context: Context): RestoreStaging.Recovery =
+    RestoreStaging(
+        dir = File(context.filesDir, RESTORE_DIR),
+        databaseTargets = databaseTargets(context),
+        dataStoreDir = File(context.filesDir, "datastore"),
+        accelDir = File(context.filesDir, "accel"),
+    ).recover().also { if (it != RestoreStaging.Recovery.NOTHING) android.util.Log.i("EcuBackup", "interrupted restore: $it") }
 
 val backupModule = module {
     single { BackupPrefs(PreferenceDataStoreFactory.create { androidContext().preferencesDataStoreFile("backup") }) }
@@ -116,13 +146,14 @@ val backupModule = module {
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
         EcuBackup(
             databases = listOf(RoomDbSource { koin.get() }, FileDbSource(chat)),
-            databaseTargets = mapOf(EcuBackup.MAIN_DB to context.getDatabasePath(EcuDatabase.FILE_NAME), EcuBackup.AI_CHAT_DB to chat),
+            databaseTargets = databaseTargets(context),
             dataStoreDir = File(context.filesDir, "datastore"),
             workDir = context.cacheDir,
             schemaVersion = EcuDatabase.VERSION,
             appVersion = version,
             closeDatabases = { runCatching { koin.get<EcuDatabase>().close() } },
             accelDir = File(context.filesDir, "accel"),
+            restoreDir = File(context.filesDir, RESTORE_DIR),
         )
     }
     single<BackupService> { AndroidBackupService(androidContext(), get()) }
