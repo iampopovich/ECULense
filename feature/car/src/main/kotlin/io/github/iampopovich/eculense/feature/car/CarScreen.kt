@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.iampopovich.eculense.core.analytics.ObdCompatibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,7 +98,7 @@ private fun SectionTitle(text: String) {
 private fun ActiveCarCard(car: CarProfile, onEdit: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(CarNames.display(car), style = MaterialTheme.typography.titleLarge)
+            Text(CarNames.display(car), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             CarFormat.title(car).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             CarFormat.engine(car).takeIf { it.isNotBlank() }?.let { Secondary(it) }
             car.fuelPrice?.let { Secondary(stringResource(R.string.car_fuel_price_line, CarFormat.number(it, 2), car.currency.orEmpty())) }
@@ -142,7 +143,7 @@ private fun CompatibilityNote(car: CarProfile) {
 private fun CarRow(car: CarProfile, selected: Boolean, onSelect: () -> Unit, onEdit: () -> Unit) {
     ListItem(
         leadingContent = { RadioButton(selected = selected, onClick = null) },
-        headlineContent = { Text(CarNames.display(car)) },
+        headlineContent = { Text(CarNames.display(car), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(if (selected) stringResource(R.string.car_active_hint) else CarFormat.title(car).ifBlank { stringResource(R.string.car_tap_to_select) })
         },

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iampopovich.eculense.core.analytics.FuelLog
@@ -98,7 +99,7 @@ internal fun FuelLogScreen(
         item {
             Column(Modifier.padding(top = 16.dp)) {
                 Text(stringResource(R.string.fuel_title), style = MaterialTheme.typography.headlineSmall)
-                state.car?.let { Text(CarNames.display(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                state.car?.let { Text(CarNames.display(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         // Actions on their own row (large font: never next to the headline).
@@ -217,7 +218,7 @@ private fun FillUpRow(f: FuelFillUp, state: FuelLogUiState, zone: ZoneId, onClic
                 )
             },
             headlineContent = { Text("${FuelFormat.date(f.atMs, zone)} · ${stringResource(R.string.fuel_litres, FuelFormat.number(f.litres, 2))}") },
-            supportingContent = { if (parts.isNotEmpty()) Text(parts.joinToString(" · ")) },
+            supportingContent = { if (parts.isNotEmpty()) Text(parts.joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis) },
             trailingContent = { interval?.let { Text(stringResource(R.string.fuel_l_per_100, FuelFormat.number(it.lPer100Km, 1)), style = MaterialTheme.typography.labelLarge) } },
             modifier = Modifier.clickable(onClick = onClick),
         )

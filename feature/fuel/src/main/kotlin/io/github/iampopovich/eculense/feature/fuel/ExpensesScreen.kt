@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,7 +106,7 @@ internal fun ExpensesScreen(
         item {
             Column(Modifier.padding(top = 16.dp)) {
                 Text(stringResource(R.string.expense_title), style = MaterialTheme.typography.headlineSmall)
-                state.car?.let { Text(CarNames.display(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                state.car?.let { Text(CarNames.display(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         item {
@@ -130,7 +131,7 @@ internal fun ExpensesScreen(
                             e.odometerKm?.let { stringResource(R.string.fuel_km, FuelFormat.number(it.toDouble(), 0)) },
                             e.note,
                         )
-                        if (parts.isNotEmpty()) Text(parts.joinToString(" · "))
+                        if (parts.isNotEmpty()) Text(parts.joinToString(" · "), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     },
                     modifier = Modifier.clickable { form = onEdit(e) },
                 )

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iampopovich.eculense.core.model.Session
@@ -66,7 +67,7 @@ internal fun SessionsScreen(
         LazyColumn {
             items(sessions, key = { it.id }) { session ->
                 ListItem(
-                    headlineContent = { Text(session.name) },
+                    headlineContent = { Text(session.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(stringResource(CoreUiR.string.common_join_dot, EcuDates.dateTime(session.startedAtMs), stringResource(session.source.labelRes))) },
                     trailingContent = { TextButton(onClick = { onDelete(session) }) { Text(stringResource(CoreUiR.string.common_delete)) } },
                     modifier = Modifier.clickable { onOpen(session) },

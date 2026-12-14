@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.iampopovich.eculense.core.data.MarkResult
 import io.github.iampopovich.eculense.core.model.CarProfile
 import io.github.iampopovich.eculense.core.navigation.DtcDestination
@@ -113,7 +114,7 @@ private fun CarChoiceSheet(cars: List<CarProfile>, onPick: (Long?, Boolean) -> U
             Text(stringResource(R.string.dash_which_car), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             cars.forEach { car ->
                 ListItem(
-                    headlineContent = { Text(CarNames.display(car)) },
+                    headlineContent = { Text(CarNames.display(car), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = listOfNotNull(car.brand, car.model).joinToString(" ").takeIf { it.isNotBlank() }?.let { { Text(it) } },
                     modifier = Modifier.clickable { onPick(car.id, dontAsk) },
                 )

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.iampopovich.eculense.core.analytics.MaintenanceDue
@@ -154,13 +155,13 @@ private fun ItemCard(d: MaintenanceDue, zone: ZoneId, onDone: () -> Unit, onEdit
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(MaintenanceFormat.title(d.item).asString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(MaintenanceFormat.title(d.item).asString(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 StatusChip(d.status)
             }
             Secondary(MaintenanceFormat.interval(d.item).asString())
             MaintenanceFormat.lastDone(d.item, zone)?.let { Secondary(it.asString()) }
             Text(MaintenanceFormat.remaining(d).map { it.asString() }.joinToString(MaintenanceFormat.SEPARATOR), style = MaterialTheme.typography.bodyMedium)
-            MaintenanceFormat.note(d.item)?.let { Secondary(it.asString()) }
+            MaintenanceFormat.note(d.item)?.let { Secondary(it.asString(), maxLines = 3) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = onDone) { Text(stringResource(R.string.maint_done)) }
                 TextButton(onClick = onEdit) { Text(stringResource(CoreUiR.string.common_edit)) }
@@ -319,6 +320,6 @@ private fun EditDialog(item: MaintenanceItem?, onSave: (MaintenanceItem) -> Unit
 }
 
 @Composable
-private fun Secondary(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Secondary(text: String, maxLines: Int = Int.MAX_VALUE) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
