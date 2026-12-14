@@ -12,4 +12,6 @@
     <string name="pack_notif_title">Загрузка: %1$s</string>
     <string name="pack_notif_preparing">подготовка…</string>
     <string name="pack_notif_fallback_title">данные</string>
+    <string name="pack_notif_unfinished_title">Загрузка не завершена: %1$s</string>
+    <string name="pack_notif_unfinished_text">Скачанная часть сохранена. Откройте элемент, чтобы докачать или удалить её.</string>
 </resources>

@@ -21,6 +21,8 @@
     <string name="datapacks_error">Error: %1$s</string>
     <string name="datapacks_source">Source: %1$s</string>
     <string name="datapacks_cancel">Cancel</string>
+    <string name="datapacks_resume">Resume</string>
+    <string name="datapacks_status_partial">Not finished · %1$s downloaded</string>
     <string name="datapacks_update">Update</string>
     <string name="datapacks_status_downloading_pct">Downloading %1$d%%</string>
     <string name="datapacks_status_downloading">Downloading…</string>

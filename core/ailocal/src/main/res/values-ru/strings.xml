@@ -37,7 +37,7 @@
     <string name="ailocal_cd_benching">Идёт тест скорости</string>
     <string name="ailocal_cd_in_use">Используется в чате</string>
     <string name="ailocal_cd_downloaded">Скачана</string>
-    <string name="ailocal_cd_resume">Продолжить загрузку %1$s</string>
+    <string name="ailocal_cd_resume">Докачать %1$s</string>
     <string name="ailocal_cd_download">Скачать %1$s</string>
     <string name="ailocal_search_hint">Поиск по litert-community: Qwen3, Phi-4-mini, SmolLM, TinyLlama и др. Эти модели не проверены ни Google, ни нами — на ваш риск.</string>
     <string name="ailocal_search_label">Найти модель</string>
@@ -54,13 +54,11 @@
     <string name="ailocal_estimate">Оценка: %1$s</string>
     <string name="ailocal_gated_note">Закрытая модель: введите токен Hugging Face внизу экрана и примите лицензию на странице модели.</string>
     <string name="ailocal_download_progress">Скачивание: %1$s</string>
-    <string name="ailocal_download_retrying">Связь прервалась, повтор с места обрыва… %1$s</string>
     <string name="ailocal_size_of">%1$s из %2$s</string>
-    <string name="ailocal_retry_now">Повторить сейчас</string>
     <string name="ailocal_stop">Остановить</string>
     <string name="ailocal_download_error">Ошибка загрузки: %1$s</string>
     <string name="ailocal_no_link">Ссылка для скачивания неизвестна — добавьте файл как свою модель.</string>
-    <string name="ailocal_resume">Продолжить (%1$s уже есть)</string>
+    <string name="ailocal_resume">Докачать (%1$s уже есть)</string>
     <string name="ailocal_download">Скачать</string>
     <string name="ailocal_bench_running">Тест скорости: %1$s</string>
     <string name="ailocal_bench_isolated">Каждый бэкенд проверяется в отдельном процессе: если он упадёт или не хватит памяти, приложение не закроется.</string>

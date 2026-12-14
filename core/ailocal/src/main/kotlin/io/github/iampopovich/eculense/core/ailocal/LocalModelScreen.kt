@@ -427,14 +427,10 @@ private fun ModelSheet(row: ModelRow, hasToken: Boolean, actions: LocalModelActi
                     val done = FitEstimator.size(row.downloadedBytes).asString()
                     val amount = total?.let { stringResource(R.string.ailocal_size_of, done, FitEstimator.size(it).asString()) } ?: done
                     Text(
-                        stringResource(if (row.retrying) R.string.ailocal_download_retrying else R.string.ailocal_download_progress, amount),
+                        stringResource(R.string.ailocal_download_progress, amount),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Waiting to retry after a drop: tapping restarts the download immediately (from the open app).
-                        if (row.retrying) Button(onClick = { actions.onDownload(m.packId) }) { Text(stringResource(R.string.ailocal_retry_now)) }
-                        OutlinedButton(onClick = { actions.onCancelDownload(m.packId) }) { Text(stringResource(R.string.ailocal_stop)) }
-                    }
+                    OutlinedButton(onClick = { actions.onCancelDownload(m.packId) }) { Text(stringResource(R.string.ailocal_stop)) }
                 }
                 !row.installed -> {
                     row.error?.let { Text(stringResource(R.string.ailocal_download_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

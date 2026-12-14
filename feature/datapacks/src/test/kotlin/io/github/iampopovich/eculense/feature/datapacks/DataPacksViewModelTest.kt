@@ -90,6 +90,24 @@ class DataPacksViewModelTest {
     }
 
     @Test
+    fun `partial download shows Not finished, Resume downloads again, Delete needs confirmation and deletes`() = runTest {
+        val packs = FakePacks()
+        val vm = DataPacksViewModel(packs)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        val partial = vehicles.copy(downloadedBytes = 524_288)
+        assertTrue(partial.partial)
+        assertEquals(UiText.Res(R.string.datapacks_status_partial, listOf(UiText.Res(R.string.datapacks_size_kb, listOf(512L)))), statusText(partial))
+        // Resume = the same download: the worker continues from the kept .part
+        vm.download(partial)
+        vm.askDelete(partial)
+        assertTrue(vm.uiState.value.confirm is PackConfirm.Delete)
+        vm.confirm()
+        assertEquals(listOf("download vehicles -", "delete vehicles"), packs.calls)
+        // a running download is not «partial»
+        assertTrue(!partial.copy(progress = 10).partial)
+    }
+
+    @Test
     fun `status line shows size, progress, version and update`() {
         val size = UiText.Res(R.string.datapacks_size_mb, listOf(60_080_128 / 1024.0 / 1024.0))
         assertEquals(UiText.Res(R.string.datapacks_status_not_downloaded_size, listOf(size)), statusText(vehicles))

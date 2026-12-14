@@ -21,6 +21,8 @@
     <string name="datapacks_error">Ошибка: %1$s</string>
     <string name="datapacks_source">Источник: %1$s</string>
     <string name="datapacks_cancel">Отменить</string>
+    <string name="datapacks_resume">Докачать</string>
+    <string name="datapacks_status_partial">Не докачан · скачано %1$s</string>
     <string name="datapacks_update">Обновить</string>
     <string name="datapacks_status_downloading_pct">Скачивается %1$d %%</string>
     <string name="datapacks_status_downloading">Скачивается…</string>

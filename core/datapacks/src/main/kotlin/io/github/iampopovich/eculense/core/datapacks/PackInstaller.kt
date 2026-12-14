@@ -43,8 +43,9 @@ class PackInstaller(
      * version = null: the pinned version, or for untagged packs (JSON from GitHub Pages) whatever is on the server now
      * (the hash is checked only if it matches the pinned one).
      *
-     * [PackManifest.resumable]: the staging directory and `.part` survive an error/cancel — the next attempt resumes
-     * (Range); on hash mismatch the partial file is deleted.
+     * Every pack keeps its staging directory and `.part` when the download is cancelled or the connection fails, so the
+     * user can «Resume» (HTTP Range) or «Delete» it later; a wrong file (size/hash mismatch) or a failed post-processor
+     * deletes the partial data — there is nothing valid to resume.
      */
     suspend fun install(manifest: PackManifest, version: String? = null, progress: DownloadProgress = DownloadProgress { _, _ -> }): PackStore.Installed =
         withContext(Dispatchers.IO) {
@@ -54,23 +55,23 @@ class PackInstaller(
             }
             val files = manifest.filesFor(target)
             require(files.isNotEmpty()) { "no files for version $target" }
-            val staging = store.staging(manifest.id, target, keep = manifest.resumable)
+            val staging = store.staging(manifest.id, target, keep = true)
             try {
                 val total = files.map { it.sizeBytes ?: return@map null }.let { l -> if (l.any { it == null }) null else l.sumOf { it!! } }
                 var before = 0L
                 for (f in files) {
                     val dest = File(staging, f.name)
-                    val size = if (manifest.resumable && dest.isFile && f.sizeBytes == dest.length()) {
+                    val size = if (dest.isFile && f.sizeBytes == dest.length()) {
                         dest.length() // file already downloaded and verified in a previous attempt
                     } else {
-                        download(f, dest, manifest.resumable) { done, _ -> progress.onProgress(before + done, total) }
+                        download(f, dest) { done, _ -> progress.onProgress(before + done, total) }
                     }
                     before += size
                 }
                 postProcessors.filter { it.packId == manifest.id }.forEach { it.process(staging) }
                 store.commit(manifest.id, target, staging)
             } catch (e: Throwable) {
-                if (!manifest.resumable || e is PackIntegrityException) staging.deleteRecursively()
+                if (!keepsPartial(e)) staging.deleteRecursively()
                 throw e
             }
         }
@@ -78,10 +79,10 @@ class PackInstaller(
     private suspend fun headersFor(url: String): Map<String, String> = auth.fold(emptyMap()) { acc, a -> acc + a.headersFor(url) }
 
     /** Writes to `.part`, checks length and sha256, then renames. Returns the size. */
-    private suspend fun download(file: PackFile, dest: File, resumable: Boolean, progress: DownloadProgress): Long {
+    private suspend fun download(file: PackFile, dest: File, progress: DownloadProgress): Long {
         val part = File(dest.parentFile, dest.name + ".part")
         val md = java.security.MessageDigest.getInstance("SHA-256")
-        var offset = if (resumable && part.isFile) part.length() else 0L
+        var offset = if (part.isFile) part.length() else 0L
         if (file.sizeBytes != null && offset > file.sizeBytes) offset = 0L
         val response = try {
             http.get(file.url, headersFor(file.url), offset)
@@ -144,6 +145,10 @@ class PackInstaller(
     }
 
     companion object {
+        /** Interruptions (cancel, dropped connection, server error) keep the partial download; wrong data does not. */
+        internal fun keepsPartial(e: Throwable): Boolean =
+            e !is PackIntegrityException && (e is kotlinx.coroutines.CancellationException || e is IOException)
+
         /** Top-level string field without a JSON library: meta.json is small and flat where it matters. */
         internal fun jsonString(json: String, field: String): String? =
             Regex("\"" + Regex.escape(field) + "\"\\s*:\\s*\"([^\"]*)\"").find(json)?.groupValues?.get(1)

@@ -23,7 +23,6 @@ internal data class ModelRow(
     /** null — not downloading; -1 — downloading, percentage unknown. */
     val progress: Int? = null,
     val downloadedBytes: Long = 0,
-    val retrying: Boolean = false,
     val error: String? = null,
     val report: BenchReport? = null,
     /** Backend the model runs on in chat; null — model not selected. */
@@ -118,7 +117,6 @@ internal class LocalModelViewModel(
             installed = installed,
             progress = pack?.progress,
             downloadedBytes = pack?.downloadedBytes ?: 0,
-            retrying = pack?.retrying == true,
             error = pack?.error,
             report = s.reports[m.packId],
             activeBackend = s.active?.takeIf { it.packId == m.packId }?.backend,

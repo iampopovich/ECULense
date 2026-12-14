@@ -58,9 +58,7 @@
     <string name="ailocal_estimate">Estimate: %1$s</string>
     <string name="ailocal_gated_note">Gated model: enter a Hugging Face token at the bottom of the screen and accept the license on the model page.</string>
     <string name="ailocal_download_progress">Downloading: %1$s</string>
-    <string name="ailocal_download_retrying">Connection lost, resuming where it stopped… %1$s</string>
     <string name="ailocal_size_of">%1$s of %2$s</string>
-    <string name="ailocal_retry_now">Retry now</string>
     <string name="ailocal_stop">Stop</string>
     <string name="ailocal_download_error">Download error: %1$s</string>
     <string name="ailocal_no_link">Download link unknown — add the file as a custom model.</string>

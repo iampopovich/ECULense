@@ -1,6 +1,9 @@
 package io.github.iampopovich.eculense.core.datapacks
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -138,11 +141,40 @@ class PackResumeTest {
     }
 
     @Test
-    fun `non-resumable packs still start clean`() = runTest {
+    fun `reference packs keep the part on a drop too and resume with Range`() = runTest {
         cutAfter = 120_000
         val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
-        runCatching { installer().install(plain) }
-        assertNull(part())
-        assertFalse(root.resolve("model-test").listFiles().orEmpty().any { it.name.startsWith(".staging") })
+        assertTrue(runCatching { installer().install(plain) }.exceptionOrNull() is IOException)
+        val already = part()!!.length()
+        assertTrue(already > 0)
+        assertEquals(already, store.partialBytes("model-test"))
+        installer().install(plain)
+        assertEquals("bytes=$already-", cdnRanges.last())
+        assertTrue(body.contentEquals(store.file("model-test", "test.litertlm")!!.readBytes()))
+    }
+
+    @Test
+    fun `cancel keeps the part, delete removes it and resets the item`() = runTest {
+        val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
+        val job = launch(Dispatchers.IO) {
+            installer().install(plain) { done, _ -> if (done >= 100_000) throw CancellationException("user stop") }
+        }
+        job.join()
+        assertTrue("stop keeps the downloaded part", store.partialBytes("model-test") > 0)
+        assertNull(store.installed("model-test"))
+        store.delete("model-test")
+        assertEquals(0L, store.partialBytes("model-test"))
+        assertFalse(root.resolve("model-test").exists())
+    }
+
+    @Test
+    fun `failed post-processing drops the partial data`() = runTest {
+        val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
+        val broken = object : PackPostProcessor {
+            override val packId = "model-test"
+            override fun process(dir: File) = throw IllegalStateException("bad file")
+        }
+        runCatching { PackInstaller(store, UrlConnectionHttp(), listOf(broken), auth = listOf(auth)).install(plain) }
+        assertEquals(0L, store.partialBytes("model-test"))
     }
 }

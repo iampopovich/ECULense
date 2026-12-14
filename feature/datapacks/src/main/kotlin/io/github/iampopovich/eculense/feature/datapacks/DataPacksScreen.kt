@@ -114,7 +114,7 @@ internal fun DataPacksScreen(
             is PackConfirm.Delete -> AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { Text(stringResource(R.string.datapacks_delete_title, title)) },
-                text = { Text(stringResource(R.string.datapacks_delete_text, c.pack.installed?.sizeBytes?.let { formatSize(it).asString() }.orEmpty())) },
+                text = { Text(stringResource(R.string.datapacks_delete_text, (c.pack.installed?.sizeBytes ?: c.pack.downloadedBytes).let { formatSize(it).asString() })) },
                 confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(CoreUiR.string.common_delete)) } },
                 dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(CoreUiR.string.common_cancel)) } },
             )
@@ -147,6 +147,10 @@ private fun PackCard(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     pack.downloading -> OutlinedButton(onClick = { onCancel(pack) }) { Text(stringResource(R.string.datapacks_cancel)) }
+                    pack.partial -> {
+                        Button(onClick = { onDownload(pack) }) { Text(stringResource(R.string.datapacks_resume)) }
+                        OutlinedButton(onClick = { onDelete(pack) }) { Text(stringResource(CoreUiR.string.common_delete)) }
+                    }
                     pack.installed == null -> Button(onClick = { onDownload(pack) }) { Text(stringResource(R.string.datapacks_download)) }
                     else -> {
                         if (pack.updateVersion != null) Button(onClick = { onUpdate(pack) }) { Text(stringResource(R.string.datapacks_update)) }
@@ -165,6 +169,7 @@ internal fun statusText(pack: PackState): UiText {
     return when {
         pack.downloading ->
             if (p != null && p >= 0) UiText.Res(R.string.datapacks_status_downloading_pct, listOf(p)) else UiText.Res(R.string.datapacks_status_downloading)
+        pack.partial -> UiText.Res(R.string.datapacks_status_partial, listOf(formatSize(pack.downloadedBytes)))
         installed == null -> pack.manifest.sizeBytes?.let { UiText.Res(R.string.datapacks_status_not_downloaded_size, listOf(formatSize(it))) }
             ?: UiText.Res(R.string.datapacks_status_not_downloaded)
         else -> pack.updateVersion?.let { UiText.Res(R.string.datapacks_status_installed_update, listOf(installed.version, formatSize(installed.sizeBytes), it)) }

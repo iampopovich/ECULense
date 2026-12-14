@@ -2,13 +2,15 @@ package io.github.iampopovich.eculense.core.datapacks
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.net.ConnectivityManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.work.BackoffPolicy
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -41,10 +43,11 @@ data class PackState(
     val error: String? = null,
     /** Bytes already downloaded (download in progress or a partial file is present — «Resume»). */
     val downloadedBytes: Long = 0,
-    /** Download is waiting for a retry after an interruption (WorkManager retries by itself). */
-    val retrying: Boolean = false,
 ) {
     val downloading: Boolean get() = progress != null
+
+    /** A stopped/failed download left its partial file: the item offers «Resume» and «Delete». */
+    val partial: Boolean get() = !downloading && installed == null && downloadedBytes > 0
 }
 
 /**
@@ -111,27 +114,27 @@ class DataPacks(
             progress = running?.let { it.progress.getInt(KEY_PROGRESS, -1) },
             updateVersion = store.availableUpdate(m.id)?.takeIf { it != installed?.version },
             error = if (running == null) failed?.outputData?.getString(KEY_ERROR) else null,
-            downloadedBytes = done ?: if (m.resumable && installed == null) store.partialBytes(m.id) else 0L,
-            retrying = running != null && running.state == WorkInfo.State.ENQUEUED && running.runAttemptCount > 0,
+            downloadedBytes = done ?: if (installed == null) store.partialBytes(m.id) else 0L,
         )
     }
 
     /** version = null — the pinned version (or, for «Update», the one found by the check). */
     override fun download(id: String, version: String?) {
         val resumable = manifest(id)?.resumable == true
-        // A user tap replaces a task waiting for retry with a new one (expedited, from the open app); the download
-        // resumes from .part, so replacing a running download loses nothing.
-        val policy = if (resumable) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-        work.enqueueUniqueWork("$TAG:$id", policy, downloadRequest(id, version, resumable))
+        // The download resumes from .part, so replacing a pending/running one loses nothing.
+        work.enqueueUniqueWork("$TAG:$id", ExistingWorkPolicy.REPLACE, downloadRequest(id, version, resumable))
+        UnfinishedDownloadNotice.clear(context, id)
     }
 
-
+    /** Stop: the partial file stays, the item then offers «Resume» and «Delete» (D1). */
     override fun cancel(id: String) {
         work.cancelUniqueWork("$TAG:$id")
     }
 
+    /** Deletes the pack — the installed version and/or the partial download; the item returns to «Download». */
     override fun delete(id: String) {
         cancel(id)
+        UnfinishedDownloadNotice.clear(context, id)
         store.delete(id)
         work.pruneWork()
         changed()
@@ -171,20 +174,19 @@ class DataPacks(
          * Multi-gigabyte packs (models) use an expedited task: it starts immediately while the user is still in the app
          * (they just tapped «Download») and manages to become a foreground service — Android 12+/16 forbids starting
          * a foreground service from the background (`mAllowStartForeground false`). If there is no expedited quota — a regular
-         * task; without a foreground service the system stops it after ~10 minutes and WorkManager resumes where it broke off (Range).
-         * Network/DNS failure — Result.retry() with exponential backoff from [BACKOFF_SECONDS].
+         * task; without a foreground service the system may stop it after ~10 minutes.
+         * An interrupted or failed download is never redone automatically (Alex, D3): the partial file stays, a notification
+         * says the download is not finished, and the user taps «Resume» himself.
          */
         internal fun downloadRequest(id: String, version: String?, resumable: Boolean): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<PackDownloadWorker>()
                 .setInputData(workDataOf(KEY_ID to id, KEY_VERSION to version))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .apply { if (resumable) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .addTag(TAG)
                 .addTag("$TAG:$id")
                 .build()
         const val TAG = "datapack"
-        internal const val BACKOFF_SECONDS = 30L
         internal const val KEY_ID = "id"
         internal const val KEY_VERSION = "version"
         internal const val KEY_PROGRESS = "progress"
@@ -202,6 +204,14 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         val id = inputData.getString(DataPacks.KEY_ID) ?: return Result.failure()
         val manifest = packs.manifest(id) ?: return Result.failure(workDataOf(DataPacks.KEY_ERROR to "unknown pack $id"))
         val started = System.currentTimeMillis()
+        // A run attempt above 0 means WorkManager is re-running a download that was interrupted (process killed, system
+        // stop): it stays as it was left — partial file kept, a notification, the user resumes himself (D3).
+        if (runAttemptCount > 0) {
+            Log.i(DataPacks.LOG, "pack $id: interrupted earlier (attempt $runAttemptCount), not resuming automatically")
+            if (packs.store.partialBytes(id) > 0) UnfinishedDownloadNotice.show(applicationContext, id, titleOf(manifest))
+            packs.changed()
+            return Result.failure(workDataOf(DataPacks.KEY_ERROR to "interrupted"))
+        }
         var lastPct = -2
         var lastDone = 0L
         return try {
@@ -229,12 +239,10 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(DataPacks.LOG, "pack $id failed after ${System.currentTimeMillis() - started} ms (attempt $runAttemptCount): ${e.message}")
+            Log.w(DataPacks.LOG, "pack $id failed after ${System.currentTimeMillis() - started} ms: ${e.message}")
+            if (PackInstaller.keepsPartial(e) && packs.store.partialBytes(id) > 0) UnfinishedDownloadNotice.show(applicationContext, id, titleOf(manifest))
             packs.changed()
-            // Network drop on a multi-gigabyte file: retry with resume (WorkManager, exponential backoff).
-            val transient = e is java.io.IOException && e !is PackIntegrityException && (e as? HttpStatusException)?.code.let { it == null || it >= 500 || it == 429 }
-            if (manifest.resumable && transient && runAttemptCount < MAX_RETRIES) Result.retry()
-            else Result.failure(workDataOf(DataPacks.KEY_ERROR to (e.message ?: e.javaClass.simpleName)))
+            Result.failure(workDataOf(DataPacks.KEY_ERROR to (e.message ?: e.javaClass.simpleName)))
         }
     }
 
@@ -245,11 +253,8 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     private fun titleOf(m: PackManifest): String = if (m.titleRes != 0) applicationContext.getString(m.titleRes) else m.title
 
     private fun foregroundInfo(title: String, pct: Int): ForegroundInfo {
-        val nm = applicationContext.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, applicationContext.getString(R.string.pack_notif_channel), NotificationManager.IMPORTANCE_LOW))
-        }
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
+        UnfinishedDownloadNotice.ensureChannel(applicationContext)
+        val notification = NotificationCompat.Builder(applicationContext, UnfinishedDownloadNotice.CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(applicationContext.getString(R.string.pack_notif_title, title))
             .setContentText(if (pct >= 0) "$pct %" else applicationContext.getString(R.string.pack_notif_preparing))
@@ -262,10 +267,49 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     private companion object {
-        // Each attempt resumes where it broke off, so we can allow more attempts (the phone's network is flaky).
-        const val MAX_RETRIES = 10
-        const val CHANNEL = "downloads"
         const val NOTIFICATION_ID = 4201
+    }
+}
+
+/**
+ * «Download not finished» notification (D1/D3) on the existing «Downloads» channel: posted when a download fails or was
+ * interrupted with its partial file kept; removed when the user resumes or deletes it. Tapping opens the app.
+ */
+internal object UnfinishedDownloadNotice {
+    const val CHANNEL = "downloads"
+    private const val ID = 4202
+
+    fun ensureChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.pack_notif_channel), NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    fun show(context: Context, packId: String, title: String) {
+        ensureChannel(context)
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+        val text = context.getString(R.string.pack_notif_unfinished_text)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(context.getString(R.string.pack_notif_unfinished_title, title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        // POST_NOTIFICATIONS may be denied: the item on the screen still shows «Resume» and «Delete».
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        runCatching { context.getSystemService(NotificationManager::class.java)?.notify(packId, ID, notification) }
+            .onFailure { Log.w(DataPacks.LOG, "unfinished-download notification not posted: ${it.message}") }
+    }
+
+    fun clear(context: Context, packId: String) {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(packId, ID) }
     }
 }
 

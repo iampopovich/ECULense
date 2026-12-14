@@ -12,4 +12,6 @@
     <string name="pack_notif_title">Downloading: %1$s</string>
     <string name="pack_notif_preparing">preparing…</string>
     <string name="pack_notif_fallback_title">data</string>
+    <string name="pack_notif_unfinished_title">Download not finished: %1$s</string>
+    <string name="pack_notif_unfinished_text">The downloaded part is kept. Open the item to resume or delete it.</string>
 </resources>
