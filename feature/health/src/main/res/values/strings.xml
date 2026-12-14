@@ -5,6 +5,7 @@
     <string name="health_title">Quick health check</string>
     <string name="health_intro">Reads all trouble codes, readiness and about 15 s of live data, then judges each item. Best with a warm engine at idle.</string>
     <string name="health_run">Check now</string>
+    <string name="health_stop">Stop</string>
     <string name="health_connect_first">Connect the adapter first</string>
     <string name="health_connect">Connect</string>
     <string name="health_reading_codes">Reading codes and readiness…</string>

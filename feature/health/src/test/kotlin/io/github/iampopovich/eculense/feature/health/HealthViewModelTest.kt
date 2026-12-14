@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -100,6 +101,27 @@ class HealthViewModelTest {
         assertFalse(s.shownStored)
         r.vm.run()
         assertEquals(2, r.runs())
+    }
+
+    @Test
+    fun `stop cancels the running check and a new run can start`() = runTest {
+        var cancelled = false
+        val progress = MutableStateFlow<HealthProgress>(HealthProgress.Idle)
+        var runs = 0
+        val vm = HealthViewModel(progress, {
+            runs++
+            progress.value = HealthProgress.ReadingCodes
+            try { CompletableDeferred<Unit>().await() } finally { cancelled = true; progress.value = HealthProgress.Idle }
+        }, MemHealth(), FakeConnectionController(initial = connected), Cars(car), false, null)
+        backgroundScope.launchCollect(vm)
+        vm.run()
+        assertTrue(vm.uiState.value.running)
+        vm.stop()
+        advanceUntilIdle()
+        assertTrue(cancelled)
+        assertFalse(vm.uiState.value.running)
+        vm.run()
+        assertEquals(2, runs)
     }
 
     @Test

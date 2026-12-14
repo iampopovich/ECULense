@@ -85,6 +85,12 @@ internal class HealthViewModel internal constructor(
         opened.value = record to true
     }
 
+    /** P10 «Stop»: the runner resets its progress to Idle on cancellation and saves nothing. */
+    fun stop() {
+        job?.cancel()
+        job = null
+    }
+
     override fun onCleared() {
         job?.cancel()
     }

@@ -76,6 +76,7 @@ internal fun HealthRoute(checkId: Long? = null, viewModel: HealthViewModel = koi
             val str: Str = { id, args -> resources.getString(id, *args.toTypedArray()) }
             navigator.navigate(AiChatDestination(aiPrompt(str, r, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(r.takenAtMs)))))
         },
+        onStop = viewModel::stop,
     )
     printView // read so the reference stays in composition
 }
@@ -106,6 +107,7 @@ internal fun HealthScreen(
     onShare: (HealthCheckRecord) -> Unit,
     onPrint: (HealthCheckRecord) -> Unit,
     onAskAi: (HealthCheckRecord) -> Unit,
+    onStop: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val str: Str = { id, args -> resources.getString(id, *args.toTypedArray()) }
@@ -114,13 +116,17 @@ internal fun HealthScreen(
         item(key = "intro") { Text(stringResource(R.string.health_intro), style = MaterialTheme.typography.bodyMedium) }
         item(key = "action") {
             when {
-                state.running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
-                    val p = state.progress
-                    Text(
-                        if (p is HealthProgress.Live) stringResource(R.string.health_live, p.secondsLeft) else stringResource(R.string.health_reading_codes),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                state.running -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(Modifier.size(28.dp))
+                        val p = state.progress
+                        Text(
+                            if (p is HealthProgress.Live) stringResource(R.string.health_live, p.secondsLeft) else stringResource(R.string.health_reading_codes),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    // P10: a running check can be stopped; nothing is saved then (the runner stores only a finished check).
+                    OutlinedButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.health_stop)) }
                 }
                 !state.connected -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.health_connect_first))

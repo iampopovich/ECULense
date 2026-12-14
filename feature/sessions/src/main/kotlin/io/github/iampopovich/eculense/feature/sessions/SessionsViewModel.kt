@@ -140,7 +140,13 @@ internal class SessionDetailViewModel(
     suspend fun exportCsv(): Uri = withContext(Dispatchers.IO) {
         val file = ExportFiles.fresh(File(context.cacheDir, "exports"), "ecu-session-$sessionId.csv")
         val u = units.units.first()
-        file.bufferedWriter().use { SessionCsv.write(repository, sessionId, it, u) }
+        try {
+            file.bufferedWriter().use { SessionCsv.write(repository, sessionId, it, u) }
+        } catch (e: Throwable) {
+            // P10: a failed or cancelled (screen left) export leaves no half-written CSV behind.
+            file.delete()
+            throw e
+        }
         FileProvider.getUriForFile(context, "${context.packageName}.sessions.files", file)
     }
 

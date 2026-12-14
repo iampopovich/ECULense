@@ -226,6 +226,8 @@ class SessionsViewModelTest {
         } catch (e: IOException) {
             assertEquals("database closed", e.message)
         }
+        // P10: no half-written CSV is left in cache/exports
+        assertTrue(File(context.cacheDir, "exports").listFiles().orEmpty().isEmpty())
     }
 
     @Test
