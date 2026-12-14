@@ -30,7 +30,7 @@ object SessionChart {
         val d = MinMaxDecimator(from, to, maxPoints)
         // Q4: values outside the PID decoding range are skipped (not clamped); stored readings stay as they are.
         repository.forEachSensorReading(sessionId, sensorId, from, to) {
-            if (SensorIds.isPlausible(sensorId, it.value)) d.offer(it.timestampMs, it.value)
+            if (SensorIds.isPlausible(sensorId, it.value, range.unit)) d.offer(it.timestampMs, it.value)
         }
         val points = d.points().map { ChartPoint(it.tMs, units.display(it.value, range.unit).first) }
         return ChartSeries(sensorId, unit, points, d.offered)

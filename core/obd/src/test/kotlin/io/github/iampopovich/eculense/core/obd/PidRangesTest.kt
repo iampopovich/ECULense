@@ -36,6 +36,25 @@ class PidRangesTest {
     }
 
     @Test
+    fun `speed without an encoding bound is capped at 500 kmh, PID 0D keeps 0 to 255`() {
+        assertEquals(500.0, PidRanges.MAX_SPEED_KMH, 0.0)
+        // GPS / OBDb / computed speeds: recognised by the unit or by the id
+        assertTrue(PidRanges.isPlausible("gps.speed", 496.0, "km/h"))
+        assertTrue(PidRanges.isPlausible("gps.speed", 500.0, "km/h"))
+        assertFalse(PidRanges.isPlausible("gps.speed", 500.1, "km/h"))
+        assertFalse(PidRanges.isPlausible("obdb.VSS_EXT", 1e308, "km/h"))
+        assertFalse(PidRanges.isPlausible("calc.speed", 600.0))
+        assertFalse(PidRanges.isPlausible("obdb.WHEEL_SPD", 320.0, "mph")) // 515 km/h
+        assertTrue(PidRanges.isPlausible("obdb.WHEEL_SPD", 300.0, "mph"))
+        // not speeds: no cap
+        assertTrue(PidRanges.isPlausible("obdb.ENGINE_RPM", 9000.0, "rpm"))
+        assertTrue(PidRanges.isPlausible("obdb.FUEL_PRESSURE", 3000.0, "kPa"))
+        // the standard PID stays on its SAE J1979 encoding range, unit or not
+        assertFalse(PidRanges.isPlausible("01.0D", 300.0, "km/h"))
+        assertTrue(PidRanges.isPlausible("01.0D", 255.0, "km/h"))
+    }
+
+    @Test
     fun `sensors without a standard definition are not filtered except non-finite values`() {
         assertNull(PidRanges.rangeOf("ZZ.99"))
         assertNull(PidRanges.rangeOf("elm.voltage"))

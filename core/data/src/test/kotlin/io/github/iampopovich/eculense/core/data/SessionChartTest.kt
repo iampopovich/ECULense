@@ -48,4 +48,14 @@ class SessionChartTest {
         assertEquals(60.0, s.points.maxOf { it.value }, 0.0)
         assertEquals(60.0, s.points.minOf { it.value }, 0.0)
     }
+
+    @Test
+    fun `a GPS speed above 500 kmh is not charted`() = runTest {
+        val r = FakeSessionRepository().apply {
+            (0 until 100).forEach { appended += SensorReading("gps.speed", 90.0, "km/h", it * 1_000L) }
+            appended += SensorReading("gps.speed", 650.0, "km/h", 40_500L)
+        }
+        val s = SessionChart.load(r, 1, "gps.speed", UnitsSettings())!!
+        assertEquals(90.0, s.points.maxOf { it.value }, 0.0)
+    }
 }

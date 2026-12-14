@@ -51,10 +51,11 @@ object SensorIds {
 
     /**
      * Q4: false for a stored value that no real reply can produce (outside the SAE J1979 decoding range of a standard
-     * PID, or NaN/Infinity); see [io.github.iampopovich.eculense.core.obd.PidRanges]. Such readings are dropped from
+     * PID, a non-standard speed above [io.github.iampopovich.eculense.core.obd.PidRanges.MAX_SPEED_KMH], or
+     * NaN/Infinity); see [io.github.iampopovich.eculense.core.obd.PidRanges]. Such readings are dropped from
      * trip calculations and charts, never clamped. Stored data is not changed.
      */
-    fun isPlausible(sensorId: String, value: Double): Boolean = PidRanges.isPlausible(sensorId, value)
+    fun isPlausible(sensorId: String, value: Double, unit: String? = null): Boolean = PidRanges.isPlausible(sensorId, value, unit)
 
     /** Coordinates and any other location traces never leave the app (AI tools, summary export). */
     fun isLocation(sensorId: String): Boolean {
