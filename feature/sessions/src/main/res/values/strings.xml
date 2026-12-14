@@ -4,7 +4,7 @@
     <string name="sessions_hub_subtitle">Recordings, charts and CSV export</string>
     <string name="sessions_import">Import from Car Scanner</string>
     <string name="sessions_delete_title">Delete recording?</string>
-    <string name="sessions_delete_text">“%1$s” and the trip calculated from it will be deleted. This cannot be undone.</string>
+    <string name="sessions_delete_text">The recording “%1$s” and the trip calculated from it will be deleted. This cannot be undone.</string>
     <string name="sessions_empty">No recordings yet. Tap Record on the dashboard.</string>
     <string name="sessions_source_live">recorded from the adapter</string>
     <string name="sessions_source_carscanner">imported from Car Scanner</string>

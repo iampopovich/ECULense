@@ -4,7 +4,7 @@
     <string name="sessions_hub_subtitle">Записи, графики и экспорт CSV</string>
     <string name="sessions_import">Импорт из Car Scanner</string>
     <string name="sessions_delete_title">Удалить запись?</string>
-    <string name="sessions_delete_text">«%1$s» и поездка, рассчитанная по ней, будут удалены. Отменить это нельзя.</string>
+    <string name="sessions_delete_text">Запись «%1$s» и поездка, рассчитанная по ней, будут удалены. Отменить это нельзя.</string>
     <string name="sessions_empty">Записей пока нет. Нажмите «Записывать» на панели.</string>
     <string name="sessions_source_live">запись с адаптера</string>
     <string name="sessions_source_carscanner">импорт из Car Scanner</string>

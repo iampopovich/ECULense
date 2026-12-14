@@ -55,7 +55,12 @@ internal fun DeleteRecordingDialog(session: Session, onConfirm: () -> Unit, onDi
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.sessions_delete_title)) },
-        text = { Text(stringResource(R.string.sessions_delete_text, session.name)) },
+        text = {
+            // the list row's own label: name · date, or only the date for an unnamed recording
+            val date = EcuDates.dateTime(session.startedAtMs)
+            val label = if (session.name.isBlank()) date else stringResource(CoreUiR.string.common_join_dot, session.name, date)
+            Text(stringResource(R.string.sessions_delete_text, label))
+        },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(CoreUiR.string.common_delete)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(CoreUiR.string.common_cancel)) } },
     )
