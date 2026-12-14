@@ -248,6 +248,8 @@ class BackupViewModelTest {
         vm.export(uri)
         await("busy") { vm.state.value.copy.busy }
         // remembered before the first byte: a process kill here leaves the flag for the next start
+        // (busy is set before the job body runs, so wait for the flag instead of asserting at once: flaky otherwise)
+        await("flag") { runBlocking { prefs.unfinishedExport.first() } == uri.toString() }
         assertEquals(uri.toString(), prefs.unfinishedExport.first())
         assertFalse("no prompt while the export runs", vm.state.value.showUnfinishedExport)
         vm.stopCopy()
