@@ -2,8 +2,9 @@ package io.github.iampopovich.eculense.core.datapacks
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
+import io.github.iampopovich.eculense.core.navigation.DeepLinkIntents
+import io.github.iampopovich.eculense.core.navigation.DeepLinks
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -273,7 +274,7 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
 
 /**
  * «Download not finished» notification (D1/D3) on the existing «Downloads» channel: posted when a download fails or was
- * interrupted with its partial file kept; removed when the user resumes or deletes it. Tapping opens the app.
+ * interrupted with its partial file kept; removed when the user resumes or deletes it. Tapping opens the Data packs screen (DeepLinks.DATA_PACKS).
  */
 internal object UnfinishedDownloadNotice {
     const val CHANNEL = "downloads"
@@ -288,9 +289,7 @@ internal object UnfinishedDownloadNotice {
 
     fun show(context: Context, packId: String, title: String) {
         ensureChannel(context)
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
+        val open = DeepLinkIntents.open(context, DeepLinks.DATA_PACKS, ID)
         val text = context.getString(R.string.pack_notif_unfinished_text)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)

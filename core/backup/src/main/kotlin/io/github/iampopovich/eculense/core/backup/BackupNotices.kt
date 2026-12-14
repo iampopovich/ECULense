@@ -2,8 +2,9 @@ package io.github.iampopovich.eculense.core.backup
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
+import io.github.iampopovich.eculense.core.navigation.DeepLinkIntents
+import io.github.iampopovich.eculense.core.navigation.DeepLinks
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -11,7 +12,7 @@ import androidx.core.content.ContextCompat
 
 /**
  * D3: «Backup not finished» reminder. Its own «Backups» channel (the existing «Data import» channel is about Car Scanner
- * imports); default importance — a missing backup is worth a sound, unlike progress. Tapping opens the app.
+ * imports); default importance — a missing backup is worth a sound, unlike progress. Tapping opens the Backup screen (DeepLinks.BACKUP).
  */
 internal object BackupNotices {
     private const val CHANNEL = "backup"
@@ -29,9 +30,7 @@ internal object BackupNotices {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return // the prompt on the Backup screen still shows
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, ID_UNFINISHED, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
+        val open = DeepLinkIntents.open(context, DeepLinks.BACKUP, ID_UNFINISHED)
         val text = context.getString(R.string.backup_notif_unfinished_text)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_error)

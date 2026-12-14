@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:database"))
+    implementation(project(":core:navigation")) // DeepLinks: «Backup not finished» opens the Backup screen
     implementation(libs.androidx.room.runtime) // Room connection for checkpoint + VACUUM INTO of our own database
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.core.ktx)

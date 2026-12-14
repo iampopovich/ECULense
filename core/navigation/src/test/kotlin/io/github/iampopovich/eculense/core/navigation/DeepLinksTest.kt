@@ -26,4 +26,21 @@ class DeepLinksTest {
         assertNull(DeepLinks.backStack(ConnectDestination, listOf(adapter), tabs - SettingsDestination))
         assertNull(DeepLinks.destination("unknown"))
     }
+
+    private val backup = HubEntry(Hub.SETTINGS, BackupDestination, titleRes = 3, subtitleRes = 0, icon = 0, order = 25)
+    private val packs = HubEntry(Hub.SETTINGS, DataPacksDestination, titleRes = 4, subtitleRes = 0, icon = 0, order = 30)
+
+    @Test
+    fun `backup not finished opens the Backup screen on top of Settings`() {
+        assertEquals(BackupDestination, DeepLinks.destination(DeepLinks.BACKUP))
+        assertEquals(listOf(SettingsDestination, BackupDestination), DeepLinks.backStack(BackupDestination, listOf(analysis, backup, packs), tabs))
+    }
+
+    @Test
+    fun `download not finished opens the Data packs screen on top of Settings`() {
+        assertEquals(DataPacksDestination, DeepLinks.destination(DeepLinks.DATA_PACKS))
+        assertEquals(listOf(SettingsDestination, DataPacksDestination), DeepLinks.backStack(DataPacksDestination, listOf(backup, packs), tabs))
+        // :feature:datapacks removed from the build: the app just opens
+        assertNull(DeepLinks.backStack(DataPacksDestination, listOf(backup), tabs))
+    }
 }

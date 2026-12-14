@@ -66,12 +66,18 @@ object DeepLinks {
     const val DTC = "dtc"
     /** R1.5: the widget's «Connect» without a remembered adapter opens the adapter screen (Settings hub). */
     const val CONNECT = "connect"
+    /** «Backup not finished» opens the Backup screen (Settings hub of :feature:backup). */
+    const val BACKUP = "backup"
+    /** «Download not finished» opens the Data packs screen (Settings hub of :feature:datapacks). */
+    const val DATA_PACKS = "datapacks"
 
     fun destination(screen: String?): NavKey? = when (screen) {
         ANALYSIS -> AnalysisDestination
         MAINTENANCE -> MaintenanceDestination
         DTC -> DtcDestination
         CONNECT -> ConnectDestination
+        BACKUP -> BackupDestination
+        DATA_PACKS -> DataPacksDestination
         else -> null
     }
 
