@@ -49,6 +49,8 @@ interface FullScreenDestination
 @Serializable data object BackupDestination : NavKey
 /** App language picker (:feature:settings). */
 @Serializable data object LanguageDestination : NavKey
+/** P7: local crash log (:feature:crashlog), an item of the Settings hub. */
+@Serializable data object CrashLogDestination : NavKey
 
 /**
  * Links from notifications: MainActivity receives the [EXTRA_SCREEN] extra and opens the screen on top of «Пит-стоп»

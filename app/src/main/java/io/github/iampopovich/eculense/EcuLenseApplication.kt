@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.os.Build
 import android.os.Process
+import io.github.iampopovich.eculense.feature.crashlog.CrashLog
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -11,6 +12,8 @@ import org.koin.core.context.startKoin
 class EcuLenseApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // P7: local crash log first (every process), chained before the previous handler. Stack traces only.
+        CrashLog.install(this, BuildConfig.VERSION_NAME, BuildConfig.FLAVOR)
         // Helper processes (the `:bench` local model test — native code may crash or eat memory)
         // do not bring up the app graph: no WorkManager or database there, Koin is not needed.
         if (!isMainProcess()) return

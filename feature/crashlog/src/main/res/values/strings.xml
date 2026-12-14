@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crashlog_title">Crash log</string>
+    <string name="crashlog_hub_subtitle">Errors that closed the app, kept on this phone only</string>
+    <string name="crashlog_hint">Nothing is sent automatically. A report holds the app and Android versions, the phone model and the error trace, without your car data.</string>
+    <string name="crashlog_empty">No crashes recorded</string>
+    <string name="crashlog_clear">Clear</string>
+    <string name="crashlog_clear_title">Clear the crash log?</string>
+    <string name="crashlog_clear_text">All saved reports will be deleted from this phone.</string>
+    <string name="crashlog_share">Share</string>
+    <string name="crashlog_chooser">Send crash report</string>
+</resources>

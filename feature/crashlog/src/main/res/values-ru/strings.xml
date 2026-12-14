@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crashlog_title">Журнал сбоев</string>
+    <string name="crashlog_hub_subtitle">Ошибки, из-за которых закрылось приложение; хранятся только на телефоне</string>
+    <string name="crashlog_hint">Ничего не отправляется само. В отчёте только версии приложения и Android, модель телефона и трассировка ошибки, без данных машины.</string>
+    <string name="crashlog_empty">Сбоев не было</string>
+    <string name="crashlog_clear">Очистить</string>
+    <string name="crashlog_clear_title">Очистить журнал сбоев?</string>
+    <string name="crashlog_clear_text">Все сохранённые отчёты будут удалены с телефона.</string>
+    <string name="crashlog_share">Поделиться</string>
+    <string name="crashlog_chooser">Отправить отчёт о сбое</string>
+</resources>

@@ -76,4 +76,5 @@ include(":feature:health")
 include(":feature:fuel")
 include(":feature:widget")
 include(":feature:mqtt")
+include(":feature:crashlog")
 

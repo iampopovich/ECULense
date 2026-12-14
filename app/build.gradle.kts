@@ -122,6 +122,8 @@ dependencies {
     implementation(project(":feature:widget"))
     // R-F optional MQTT / Home Assistant publishing; remove with :core:mqtt in settings.gradle.kts and appModules.
     implementation(project(":feature:mqtt"))
+    // P7 local crash log (writer installed in EcuLenseApplication + Settings screen); remove with its line in AppModules.
+    implementation(project(":feature:crashlog"))
     implementation(project(":core:obd"))
     implementation(project(":core:model"))
     implementation(project(":core:bluetooth"))
