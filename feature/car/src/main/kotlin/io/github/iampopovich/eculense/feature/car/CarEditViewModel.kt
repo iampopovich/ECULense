@@ -118,6 +118,16 @@ internal class CarEditViewModel(
 
     fun dismissDownload() = _state.update { it.copy(confirmMeteredDownload = false) }
 
+    /** «Stop» while the catalog downloads: cancels the same unique work as the Data screen; the partial file stays. */
+    fun stopCatalogDownload() {
+        packs?.cancel(PackCatalog.VEHICLES)
+    }
+
+    /** «Delete» of a partial catalog download: removes the partial file, the block returns to «Download catalog». */
+    fun deletePartialCatalog() {
+        packs?.delete(PackCatalog.VEHICLES)
+    }
+
     /** Open the picker: the make from the profile leads straight to its models, the model to its generations. */
     fun openPicker() = runPicker(PickerState(loading = true)) {
         val form = _state.value.form

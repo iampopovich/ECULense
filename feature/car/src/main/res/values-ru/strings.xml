@@ -90,6 +90,9 @@
     <string name="car_catalog_missing">Справочник моделей не скачан (~57 МБ). С ним объём, бак, масса и КПП заполнятся сами; без него — вручную.</string>
     <string name="car_catalog_error">Ошибка: %1$s</string>
     <string name="car_catalog_download">Скачать справочник</string>
+    <string name="car_catalog_stop">Остановить</string>
+    <string name="car_catalog_resume">Докачать</string>
+    <string name="car_catalog_partial">Загрузка не завершена: уже скачано %1$d МБ.</string>
     <string name="car_picker_step_make">Марка</string>
     <string name="car_picker_step_model">Модель</string>
     <string name="car_picker_step_generation">Поколение</string>

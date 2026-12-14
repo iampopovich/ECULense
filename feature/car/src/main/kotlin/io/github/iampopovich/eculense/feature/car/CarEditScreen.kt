@@ -52,6 +52,7 @@ internal fun CarEditRoute(carId: Long, onClose: () -> Unit, viewModel: CarEditVi
     CarEditScreen(
         state, onEdit = viewModel::edit, onSave = viewModel::save, onDelete = viewModel::delete,
         onOpenPicker = viewModel::openPicker, onDownloadCatalog = { viewModel.downloadCatalog() },
+        onStopCatalog = viewModel::stopCatalogDownload, onDeletePartialCatalog = viewModel::deletePartialCatalog,
     )
     state.picker?.let { p ->
         VehiclePickerDialog(p, viewModel::search, viewModel::choose, viewModel::pickerBack, viewModel::fillFromPicker, viewModel::closePicker)
@@ -77,6 +78,8 @@ internal fun CarEditScreen(
     modifier: Modifier = Modifier,
     onOpenPicker: () -> Unit = {},
     onDownloadCatalog: () -> Unit = {},
+    onStopCatalog: () -> Unit = {},
+    onDeletePartialCatalog: () -> Unit = {},
 ) {
     if (state.loading) return
     val f = state.form
@@ -101,7 +104,7 @@ internal fun CarEditScreen(
             Field(stringResource(R.string.car_field_generation), f.generation, null, "generation", Modifier.weight(1f), capitalize = true) { v -> onEdit { it.copy(generation = v) } }
             Field(stringResource(R.string.car_field_year), f.year, e[CarField.YEAR], "year", Modifier.weight(1f), KeyboardType.Number) { v -> onEdit { it.copy(year = v) } }
         }
-        CatalogBlock(state, onOpenPicker, onDownloadCatalog)
+        CatalogBlock(state, onOpenPicker, onDownloadCatalog, onStopCatalog, onDeletePartialCatalog)
 
         Section(stringResource(R.string.car_section_engine))
         Field(stringResource(R.string.car_field_engine_code), f.engineCode, null, "engineCode", capitalize = true) { v -> onEdit { it.copy(engineCode = v) } }
@@ -208,7 +211,7 @@ private fun Section(text: String) {
 
 /** Model reference database: pick (if downloaded), otherwise a hint with a download button; manual entry is always available. */
 @Composable
-private fun CatalogBlock(state: CarEditUiState, onOpenPicker: () -> Unit, onDownload: () -> Unit) {
+private fun CatalogBlock(state: CarEditUiState, onOpenPicker: () -> Unit, onDownload: () -> Unit, onStop: () -> Unit, onDeletePartial: () -> Unit) {
     val pack = state.vehiclePack
     when {
         state.catalogAvailable -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -219,6 +222,7 @@ private fun CatalogBlock(state: CarEditUiState, onOpenPicker: () -> Unit, onDown
             val p = pack.progress ?: -1
             Text(if (p >= 0) stringResource(R.string.car_catalog_downloading_percent, p) else stringResource(R.string.car_catalog_downloading), style = MaterialTheme.typography.bodyMedium)
             if (p >= 0) LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+            OutlinedButton(onClick = onStop) { Text(stringResource(R.string.car_catalog_stop)) }
         }
         pack != null -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -226,7 +230,15 @@ private fun CatalogBlock(state: CarEditUiState, onOpenPicker: () -> Unit, onDown
                 style = MaterialTheme.typography.bodyMedium,
             )
             pack.error?.let { Text(stringResource(R.string.car_catalog_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            OutlinedButton(onClick = onDownload) { Text(stringResource(R.string.car_catalog_download)) }
+            if (pack.partial) {
+                Text(stringResource(R.string.car_catalog_partial, (pack.downloadedBytes / 1024 / 1024).coerceAtLeast(1)), style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onDownload) { Text(stringResource(R.string.car_catalog_resume)) }
+                    OutlinedButton(onClick = onDeletePartial) { Text(stringResource(CoreUiR.string.common_delete)) }
+                }
+            } else {
+                OutlinedButton(onClick = onDownload) { Text(stringResource(R.string.car_catalog_download)) }
+            }
         }
     }
 }

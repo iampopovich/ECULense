@@ -90,6 +90,9 @@
     <string name="car_catalog_missing">The model catalog isn’t downloaded (~57 MB). With it, displacement, tank, weight and transmission fill in automatically; without it — by hand.</string>
     <string name="car_catalog_error">Error: %1$s</string>
     <string name="car_catalog_download">Download catalog</string>
+    <string name="car_catalog_stop">Stop</string>
+    <string name="car_catalog_resume">Resume</string>
+    <string name="car_catalog_partial">Download not finished: %1$d MB already downloaded.</string>
     <string name="car_picker_step_make">Make</string>
     <string name="car_picker_step_model">Model</string>
     <string name="car_picker_step_generation">Generation</string>

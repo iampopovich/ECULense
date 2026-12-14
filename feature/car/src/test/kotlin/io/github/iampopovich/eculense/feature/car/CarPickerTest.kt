@@ -49,10 +49,11 @@ private class MemCatalog(var available: Boolean = true) : VehicleCatalog {
 private class MemPacks(var metered: Boolean = false) : DataPackService {
     val states = MutableStateFlow(listOf(PackState(PackCatalog.vehicles)))
     val downloads = mutableListOf<String>()
+    val calls = mutableListOf<String>()
     override fun observe() = states
     override fun download(id: String, version: String?) { downloads += id }
-    override fun cancel(id: String) = Unit
-    override fun delete(id: String) = Unit
+    override fun cancel(id: String) { calls += "cancel $id" }
+    override fun delete(id: String) { calls += "delete $id" }
     override fun isMeteredNetwork() = metered
     override suspend fun checkUpdates() = emptyMap<String, String>()
 }
@@ -136,6 +137,23 @@ class CarPickerTest {
         assertEquals(emptyList<String>(), packs.downloads)
         vm.downloadCatalog(confirmed = true)
         assertEquals(listOf(PackCatalog.VEHICLES), packs.downloads)
+    }
+
+    @Test
+    fun `Stop cancels the catalog download, a partial one resumes or is deleted`() = runTest {
+        val packs = MemPacks()
+        val vm = CarEditViewModel(1, cars(), clock = { now }, catalog = MemCatalog(available = false), packs = packs)
+        packs.states.value = listOf(PackState(PackCatalog.vehicles, progress = 40, downloadedBytes = 20_000_000))
+        assertTrue(vm.state.value.vehiclePack!!.downloading)
+        vm.stopCatalogDownload()
+        assertEquals(listOf("cancel ${PackCatalog.VEHICLES}"), packs.calls)
+        // the worker stopped and left its partial file
+        packs.states.value = listOf(PackState(PackCatalog.vehicles, downloadedBytes = 20_000_000))
+        assertTrue(vm.state.value.vehiclePack!!.partial)
+        vm.downloadCatalog()
+        assertEquals(listOf(PackCatalog.VEHICLES), packs.downloads)
+        vm.deletePartialCatalog()
+        assertEquals(listOf("cancel ${PackCatalog.VEHICLES}", "delete ${PackCatalog.VEHICLES}"), packs.calls)
     }
 
     @Test
