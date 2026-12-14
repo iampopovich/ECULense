@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Tiny OpenAI-compatible mock for device checks of the AI wizard and chat (stdlib only, no installs).
 
-    python3 core/ai/tools/mock_openai_server.py [--port 8089] [--key SECRET]
+    python3 core/ai/tools/mock_openai_server.py [--port 8089] [--key SECRET] [--log-dir DIR] [--delay SEC]
     adb reverse tcp:8089 tcp:8089      # phone -> laptop; base URL in the app: http://127.0.0.1:8089/v1
     adb reverse --remove tcp:8089      # afterwards
+
+Options:
+  --log-dir DIR  write every POST request body as DIR/NNNN-<path>.json (numbered from 0001 per run, pretty-printed),
+                 to check what the app really sends: system prompt, tool results, history (prompt re-render checks).
+                 The bodies hold the app's prompts and tool data: use only with synthetic/demo data, delete afterwards.
+  --delay SEC    sleep SEC seconds between streamed chunks (default 0.05) — e.g. --delay 1 to test «Stop» mid-answer.
 
 GET  /v1/models            -> model catalog (401 if --key is set and the Bearer key differs)
 POST /v1/chat/completions  -> SSE stream (or plain JSON) with a Markdown answer: heading, list, bold, code.
@@ -15,6 +21,9 @@ The app allows plain http only to local addresses (loopback, private LAN, *.loca
 """
 import argparse
 import json
+import os
+import re
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,10 +65,10 @@ def chunks(text, size=12):
         yield text[i:i + size]
 
 
-# The app's expert roles are recognized by the system prompt («Ты — Диагност.»): this way the phone shows role statuses,
-# «Над ответом работали» and «Заметки экспертов». The numbers are deliberately synthetic, this is a mock.
-ROLES = ["Диагност", "Моторист", "Специалист по охлаждению", "Электрик", "Аналитик эксплуатации", "Экономист", "Мастер ТО",
-         "Знаток модели"]
+# The app's expert roles are recognized by the system prompt («You are the Diagnostician.»): this way the phone shows
+# role statuses, «Worked on the answer» and «Expert notes». The numbers are deliberately synthetic, this is a mock.
+ROLES = ["Diagnostician", "Engine specialist", "Cooling specialist", "Electrician", "Operations analyst", "Economist",
+         "Service advisor", "Model expert"]
 
 EDITOR_ANSWER = """**Коротко:** за полгода машина ездит ровно, тревожных изменений нет (ответ мок-сервера).
 
@@ -79,15 +88,15 @@ def note_for(role):
 
 
 def answer_for(request):
-    """Ответ по системному промпту: редактор, заметка эксперта, прямой ответ роли или общий ответ."""
+    """Answer by system prompt: editor, expert note, a role's direct answer or the general answer."""
     messages = request.get("messages", [])
     system = next((m.get("content") or "" for m in messages if m.get("role") == "system"), "")
     if isinstance(system, list):  # content parts
         system = " ".join(p.get("text", "") for p in system if isinstance(p, dict))
-    if "Ты — Редактор." in system:
+    if "You are the Editor." in system:
         return "editor", EDITOR_ANSWER
-    role = next((r for r in ROLES if f"Ты — {r}." in system), None)
-    if role and "заметку для редактора" in system:
+    role = next((r for r in ROLES if f"You are the {r}." in system), None)
+    if role and "note for the editor" in system:
         return f"note:{role}", note_for(role)
     if role:
         return f"direct:{role}", f"## {role}\n\n" + note_for(role).replace("заметка", "ответ")
@@ -96,6 +105,27 @@ def answer_for(request):
 
 class Handler(BaseHTTPRequestHandler):
     key = None
+    delay = 0.05
+    log_dir = None
+    _log_lock = threading.Lock()
+    _log_count = 0
+
+    def _log_body(self, raw):
+        """--log-dir: the raw POST body as the next numbered JSON file (pretty-printed when it parses)."""
+        if not Handler.log_dir:
+            return
+        with Handler._log_lock:
+            Handler._log_count += 1
+            n = Handler._log_count
+        slug = re.sub(r"[^A-Za-z0-9]+", "_", self.path).strip("_") or "root"
+        path = os.path.join(Handler.log_dir, f"{n:04d}-{slug}.json")
+        try:
+            text = json.dumps(json.loads(raw or b"{}"), ensure_ascii=False, indent=2)
+        except ValueError:
+            text = (raw or b"").decode("utf-8", "replace")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"  body -> {path}", flush=True)
 
     def _authorized(self):
         if not Handler.key:
@@ -132,14 +162,16 @@ class Handler(BaseHTTPRequestHandler):
             line = {"model": model, "message": {"role": "assistant", "content": piece}, "done": False}
             self.wfile.write((json.dumps(line, ensure_ascii=False) + "\n").encode())
             self.wfile.flush()
-            time.sleep(0.05)
+            time.sleep(Handler.delay)
         done = {"model": model, "message": {"role": "assistant", "content": ""}, "done": True, "eval_count": 1}
         self.wfile.write((json.dumps(done) + "\n").encode())
         self.wfile.flush()
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        request = json.loads(self.rfile.read(length) or b"{}")
+        raw = self.rfile.read(length)
+        self._log_body(raw)
+        request = json.loads(raw or b"{}")
         if self.path.rstrip("/") == "/api/show":
             return self._json(200, {
                 "details": OLLAMA_DETAILS,
@@ -178,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
 
         for piece in chunks(answer):
             send({"role": "assistant", "content": piece})
-            time.sleep(0.05)
+            time.sleep(Handler.delay)
         send({}, "stop")
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
@@ -191,8 +223,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8089)
     parser.add_argument("--key", default=None)
+    parser.add_argument("--log-dir", default=None, help="write each POST body as a numbered JSON file into this folder")
+    parser.add_argument("--delay", type=float, default=0.05, help="seconds between streamed chunks (Stop tests)")
     args = parser.parse_args()
     Handler.key = args.key
+    Handler.delay = max(0.0, args.delay)
+    if args.log_dir:
+        os.makedirs(args.log_dir, exist_ok=True)
+        Handler.log_dir = args.log_dir
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"mock OpenAI server on http://127.0.0.1:{args.port}/v1", flush=True)
     server.serve_forever()
