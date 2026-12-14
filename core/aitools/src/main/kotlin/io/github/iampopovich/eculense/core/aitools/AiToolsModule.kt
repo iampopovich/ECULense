@@ -1,6 +1,7 @@
 package io.github.iampopovich.eculense.core.aitools
 
 import ai.koog.agents.core.tools.ToolRegistry
+import io.github.iampopovich.eculense.core.ai.PromptHygiene
 import io.github.iampopovich.eculense.core.ai.VehicleToolbox
 import io.github.iampopovich.eculense.core.data.AccelCalibrations
 import io.github.iampopovich.eculense.core.data.AnalyticsRepository
@@ -91,13 +92,31 @@ internal class VehicleDataToolbox(private val ctx: ToolContext) : VehicleToolbox
                 }
             }.getOrNull()
         }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        return fitDigest(parts)
     }
 
     companion object {
         /** Digest without question routing: profile, six-month trends, DTCs, findings, maintenance, latest recording. */
         val DEFAULT_SECTIONS = listOf("carProfile", TrendsTool.NAME, "dtcHistory", "findings", "maintenanceDue", "listSessions")
         const val DEFAULT_DAYS = 180
+
+        /**
+         * Token budget of the digest (estimated as chars / 4, [PromptHygiene.estimateTokens]). The on-device model runs
+         * with a 4 096-token context (LocalLlmRuntime, contextLength); the rest of the system prompt (rules, roles,
+         * answer form) is ~900 tokens, the question and a short answer need ~800, which leaves ~2 400 for the data.
+         * Each tool section is already capped by [Compact.MAX_BYTES]; this caps the sum when many sections are asked.
+         */
+        const val DIGEST_MAX_TOKENS = 2_400
+
+        /** Sections in the given (priority) order while the estimate stays within [maxTokens]; the rest is dropped. */
+        internal fun fitDigest(parts: List<String>, maxTokens: Int = DIGEST_MAX_TOKENS): String? {
+            val kept = mutableListOf<String>()
+            for (p in parts) {
+                if (PromptHygiene.estimateTokens((kept + p).joinToString("\n")) > maxTokens) break
+                kept += p
+            }
+            return kept.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        }
     }
 }
 

@@ -29,7 +29,7 @@ object SystemPrompts {
     """.trimIndent()
 
     /** Language line + shared rules: the prefix of every prompt. */
-    fun common(lang: String): String = languageLine(lang) + "\n" + RULES
+    fun common(lang: String): String = languageLine(lang) + "\n" + RULES + "\n" + PromptHygiene.DATA_NOT_INSTRUCTIONS
 
     /** Generic prompt without a role (no car data, no greeting). No answer template here — the form follows the question. */
     fun mechanic(lang: String): String = common(lang)

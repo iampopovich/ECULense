@@ -22,6 +22,7 @@ import io.github.iampopovich.eculense.core.model.TripStats
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import io.github.iampopovich.eculense.core.ai.PromptHygiene
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -173,11 +174,23 @@ internal abstract class VehicleTool<A>(
         return json
     }
 
-    /** Unserialized response, for the on-phone model's text digest ([DigestText]). */
+    /** Unserialized response, for the on-phone model's text digest ([DigestText]). User texts are kept on one line. */
     internal suspend fun json(args: A): JsonObject {
         val carId = ctx.cars.activeCarId()
-        return if (carId == null) Compact.noData("no car profile") else answer(args, carId)
+        return if (carId == null) Compact.noData("no car profile") else oneLineStrings(answer(args, carId))
     }
+}
+
+/**
+ * P8: every string in a tool result on one line ([PromptHygiene.oneLine]): car brand/model, work titles, notes and DTC
+ * descriptions are user/database text, and a line break inside them would split a digest record into several lines.
+ */
+internal fun oneLineStrings(json: JsonObject): JsonObject = JsonObject(json.mapValues { (_, v) -> oneLineStrings(v) })
+
+private fun oneLineStrings(e: JsonElement): JsonElement = when (e) {
+    is JsonObject -> oneLineStrings(e)
+    is JsonArray -> JsonArray(e.map(::oneLineStrings))
+    is JsonPrimitive -> if (e.isString) JsonPrimitive(PromptHygiene.oneLine(e.content)) else e
 }
 
 @Serializable
