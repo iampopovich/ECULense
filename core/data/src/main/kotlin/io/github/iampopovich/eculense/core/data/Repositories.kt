@@ -88,6 +88,13 @@ interface DtcRepository {
     }
 }
 
+/**
+ * Stored session source -> enum. An unknown value (a backup from a newer app version, a damaged row) reads as LIVE
+ * instead of throwing: `valueOf` inside the sessions flow crashed the app on opening Trips.
+ */
+internal fun sessionSourceOf(stored: String): SessionSource =
+    SessionSource.entries.firstOrNull { it.name == stored } ?: SessionSource.LIVE
+
 internal class RoomSessionRepository(
     private val dao: SessionDao,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -155,7 +162,7 @@ internal class RoomSessionRepository(
 
     override suspend fun assignCar(externalId: String, carId: Long) = dao.assignCar(externalId, carId)
 
-    private fun SessionEntity.toModel() = Session(id, name, startedAtMs, endedAtMs, SessionSource.valueOf(source))
+    private fun SessionEntity.toModel() = Session(id, name, startedAtMs, endedAtMs, sessionSourceOf(source))
 
     private companion object {
         /** Rows per keyset page: bounded memory on 100k+ reading recordings. */
