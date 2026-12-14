@@ -35,8 +35,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlin.coroutines.CoroutineContext
 
 /** D1: where the consumption and the fuel money of the period come from. */
 internal enum class FuelSource {
@@ -87,6 +89,8 @@ internal class StatsViewModel(
     fuelPrefs: FuelPrefs? = null,
     private val facts: TripFactsService? = null,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Where the state is built; tests pass EmptyCoroutineContext to stay on their dispatcher. */
+    private val compute: CoroutineContext = Dispatchers.Default,
 ) : ViewModel() {
     private val period = MutableStateFlow(StatsPeriod.ALL)
 
@@ -105,8 +109,14 @@ internal class StatsViewModel(
         }
     }
 
+    /**
+     * Built on Dispatchers.Default: sorting, period filtering and trend grouping over a long history stay off the main
+     * thread. P5: the ViewModel lives at activity level (tab root) and may outlive midnight, so «now» and the zone are
+     * read inside [build] on every emission, never at construction; a revisit after >5 s resubscribes and rebuilds.
+     */
     val uiState: StateFlow<StatsUiState> =
         combine(active.onEach(::refreshFacts), period, units.units, factsMap) { d, p, u, f -> build(d, p, u, f) }
+            .flowOn(compute)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
     private var factsJob: Job? = null

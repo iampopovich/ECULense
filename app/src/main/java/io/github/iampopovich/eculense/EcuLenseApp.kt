@@ -15,7 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -69,6 +72,12 @@ fun EcuLenseApp(deepLink: String? = null, onDeepLinkHandled: () -> Unit = {}) {
     ) {
         CompositionLocalProvider(LocalNavigator provides navigator) {
             Scaffold { padding ->
+                val tabKeys = remember(entries) { entries.map { it.destination }.toSet() }
+                val koinEntries = koinEntryProvider<NavKey>()
+                // A tab switch clears the back stack, which would drop the tab's entry ViewModel: every visit re-read
+                // the database and composed an empty screen first. Tab roots therefore take their ViewModels from the
+                // activity's owner (a revisit shows the cached state at once); sub-screens keep per-entry ViewModels.
+                val activityOwner = checkNotNull(LocalViewModelStoreOwner.current)
                 NavDisplay(
                     backStack = backStack,
                     modifier = Modifier.padding(padding),
@@ -77,7 +86,16 @@ fun EcuLenseApp(deepLink: String? = null, onDeepLinkHandled: () -> Unit = {}) {
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator(),
                     ),
-                    entryProvider = koinEntryProvider(),
+                    entryProvider = { key ->
+                        val entry = koinEntries(key)
+                        if (key in tabKeys) {
+                            NavEntry(key, entry.contentKey, entry.metadata) {
+                                CompositionLocalProvider(LocalViewModelStoreOwner provides activityOwner) { entry.Content() }
+                            }
+                        } else {
+                            entry
+                        }
+                    },
                 )
             }
         }

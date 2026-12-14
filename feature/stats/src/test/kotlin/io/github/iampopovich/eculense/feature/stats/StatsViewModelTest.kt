@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -68,7 +69,7 @@ class StatsViewModelTest {
     fun `stats and trip list follow the active car and the period`() = runTest {
         val cars = Cars()
         val trips = Trips(listOf(trip(1, 3 * day, 10.0, 1.0), trip(1, 20 * day, 30.0, 3.0), trip(1, 100 * day, 60.0, 6.0), trip(2, day, 5.0, 2.0)))
-        val vm = StatsViewModel(cars, trips, Units(), clock = { now })
+        val vm = StatsViewModel(cars, trips, Units(), clock = { now }, compute = EmptyCoroutineContext)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         val all = vm.uiState.value
@@ -92,10 +93,24 @@ class StatsViewModelTest {
 
     @Test
     fun `no trips at all`() = runTest {
-        val vm = StatsViewModel(Cars(), Trips(emptyList()), Units(), clock = { now })
+        val vm = StatsViewModel(Cars(), Trips(emptyList()), Units(), clock = { now }, compute = EmptyCoroutineContext)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         assertEquals(0, vm.uiState.value.totalTrips)
         assertEquals(false, vm.uiState.value.loading)
+    }
+
+    @Test
+    fun `the period window uses the current time, not the time the view model was created`() = runTest {
+        // P5: the tab view model lives at activity level and may outlive midnight.
+        var clockNow = now
+        val vm = StatsViewModel(Cars(), Trips(listOf(trip(1, 3 * day, 10.0, 1.0))), Units(), clock = { clockNow }, compute = EmptyCoroutineContext)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        vm.selectPeriod(StatsPeriod.WEEK)
+        assertEquals(1, vm.uiState.value.trips.size)
+        clockNow = now + 5 * day
+        vm.selectPeriod(StatsPeriod.MONTH)
+        vm.selectPeriod(StatsPeriod.WEEK)
+        assertEquals(0, vm.uiState.value.trips.size)
     }
 
     private class Fuel(list: List<FuelFillUp>) : FuelRepository {
@@ -118,7 +133,7 @@ class StatsViewModelTest {
         val trips = Trips(listOf(trip(1, 3 * day, 10.0, 1.0), trip(1, 20 * day, 30.0, 3.0)))
         fun fill(ago: Long, km: Long, l: Double) = FuelFillUp(carId = 1, atMs = now - ago, odometerKm = km, litres = l, pricePerL = 50.0, total = l * 50)
         val fuel = Fuel(listOf(fill(25 * day, 10_000, 40.0), fill(10 * day, 10_500, 45.0)))
-        val vm = StatsViewModel(Cars(), trips, Units(), clock = { now }, fuel = fuel, fuelPrefs = Prefs())
+        val vm = StatsViewModel(Cars(), trips, Units(), clock = { now }, fuel = fuel, fuelPrefs = Prefs(), compute = EmptyCoroutineContext)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
 
         vm.selectPeriod(StatsPeriod.MONTH)
