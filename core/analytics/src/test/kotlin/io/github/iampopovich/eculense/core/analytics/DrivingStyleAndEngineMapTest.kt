@@ -22,6 +22,16 @@ class DrivingStyleAndEngineMapTest {
     }
 
     @Test
+    fun `impossible speed samples are dropped before distance and harsh events`() {
+        val damaged = cruise(400).mapIndexed { i, v -> if (i == 200) 1e308 else if (i == 300) -1.0 else v }
+        val clean = DrivingStyleRules.evaluate(drive(1000, cruise(400))) as DrivingStyle.Scored
+        val s = DrivingStyleRules.evaluate(drive(1000, damaged)) as DrivingStyle.Scored
+        assertEquals(100, s.score)
+        assertEquals(0, s.accelEvents + s.brakeEvents)
+        assertEquals(clean.distanceKm, s.distanceKm, 1e-9)
+    }
+
+    @Test
     fun `harsh accelerations and brakings are counted once per event and cost points`() {
         // 0 → 60 km/h in 4 s (≈ 4.2 m/s²), cruise, then 60 → 0 in 3 s (≈ 5.6 m/s²), three times
         val one = listOf(0.0, 15.0, 30.0, 45.0, 60.0) + cruise(150) + listOf(40.0, 20.0, 0.0) + List(5) { 0.0 }

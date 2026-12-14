@@ -172,7 +172,9 @@ internal class TripDetailViewModel(
             trip: Trip,
             harshMs2: Double = StyleThresholds.HARSH_ACCEL_MS2,
         ): Triple<List<Series>, DrivingStyle?, Double?> {
+            // Q4: readings outside the PID decoding range (damaged imports: 1e308 / -1 km/h) are neither charted nor max.
             val inTrip = readings.filter { it.timestampMs in trip.startedAtMs..trip.endedAtMs }.ifEmpty { readings }
+                .filter { SensorIds.isPlausible(it.sensorId, it.value) }
             if (inTrip.isEmpty()) return Triple(emptyList(), null, null)
             val series = CHARTED.mapNotNull { id ->
                 val pts = inTrip.filter { it.sensorId == id }.sortedBy { it.timestampMs }

@@ -21,6 +21,16 @@ class Pid(
     }
 
     override fun toString() = "Pid($sensorId $name)"
+
+    /**
+     * Smallest..largest value this PID can decode to: the formulas are monotonic in the data bytes, so all-0x00 and
+     * all-0xFF bytes give the bounds (see [PidRanges]).
+     */
+    val range: ClosedFloatingPointRange<Double> by lazy {
+        val lo = decode(IntArray(bytes) { 0x00 })
+        val hi = decode(IntArray(bytes) { 0xFF })
+        minOf(lo, hi)..maxOf(lo, hi)
+    }
 }
 
 object StandardPids {

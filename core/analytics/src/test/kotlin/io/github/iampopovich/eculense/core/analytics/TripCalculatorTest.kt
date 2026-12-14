@@ -97,4 +97,26 @@ class TripCalculatorTest {
         assertNull(compute(listOf(P(SPEED, 30.0, 0))))
         assertNull(compute(series(MAF, 0, 100, { 5.0 })))
     }
+
+    @Test
+    fun `readings outside the PID range are dropped, not clamped`() {
+        // 36 km/h for 100 s = 1 km; a damaged 1e308 and a -1 km/h sample in between must add nothing.
+        val pts = series(SPEED, 0, 100, { 36.0 }).map {
+            when (it.tMs) {
+                40_000L -> it.copy(v = 1e308)
+                60_000L -> it.copy(v = -1.0)
+                else -> it
+            }
+        } + series(MAF, 0, 100, { if (it == 50) 1e9 else 10.0 })
+        val m = compute(pts)!!
+        assertEquals(1.0, m.distanceKm, 1e-9)
+        assertEquals(100_000L, m.drivingMs)
+        // MAF 10 g/s for 100 s; the 1e9 g/s sample (MAF max 655.35) is skipped
+        assertEquals(1000.0 / TripCalculator.PETROL_AFR / TripCalculator.PETROL_DENSITY_G_PER_L, m.fuelL, 1e-9)
+    }
+
+    @Test
+    fun `a recording with only impossible speeds is not a trip`() {
+        assertNull(compute(listOf(P(SPEED, 1e308, 0), P(SPEED, -1.0, 1000), P(SPEED, 300.0, 2000))))
+    }
 }

@@ -1,5 +1,6 @@
 package io.github.iampopovich.eculense.core.analytics
 
+import io.github.iampopovich.eculense.core.obd.PidRanges
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -47,6 +48,9 @@ object TripFactsRules {
 
     /** [points] = (sensorId, value, timestampMs) of the trip span in time order. */
     fun compute(points: List<Triple<String, Double, Long>>, harshMs2: Double = StyleThresholds.HARSH_ACCEL_MS2): TripFacts {
+        // Q4: physically impossible readings (outside the PID decoding range) never reach style or ambient.
+        @Suppress("NAME_SHADOWING")
+        val points = points.filter { PidRanges.isPlausible(it.first, it.second) }
         val style = DrivingStyleRules.evaluate(points.filter { it.first == SensorIds.SPEED || it.first == SensorIds.RPM }, harshMs2)
         val (ambient, source) = ambient(points)
         return TripFacts((style as? DrivingStyle.Scored)?.score, ambient, source)

@@ -1,5 +1,6 @@
 package io.github.iampopovich.eculense.core.analytics
 
+import io.github.iampopovich.eculense.core.obd.PidRanges
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -175,6 +176,8 @@ object DrivingStyleRules {
             lastT = ts
         }
         for ((id, v, ts) in points) {
+            // Q4: readings outside the PID decoding range are dropped before the median and the derivative.
+            if (!PidRanges.isPlausible(id, v)) continue
             when (id) {
                 SensorIds.RPM -> {
                     rpmSamples++

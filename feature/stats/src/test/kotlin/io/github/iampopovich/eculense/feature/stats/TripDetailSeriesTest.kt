@@ -36,4 +36,17 @@ class TripDetailSeriesTest {
         val speed = series.first { it.sensorId == SensorIds.SPEED }
         assertEquals(1.5, speed.x[1] - speed.x[0], 1e-9)
     }
+
+    @Test
+    fun outOfRangeReadingsAreNeitherChartedNorMaxSpeed() {
+        val damaged = readings() + listOf(
+            SensorReading(SensorIds.SPEED, 1e308, "km/h", start + 1000),
+            SensorReading(SensorIds.SPEED, -1.0, "km/h", start + 2000),
+            SensorReading(SensorIds.RPM, 70_000.0, "rpm", start + 3000),
+        )
+        val (series, _, max) = TripDetailViewModel.analyse(damaged, trip)
+        assertEquals(89.0, max!!, 0.0)
+        series.first { it.sensorId == SensorIds.SPEED }.y.forEach { assert(it in 0.0..255.0) { "speed $it" } }
+        series.first { it.sensorId == SensorIds.RPM }.y.forEach { assert(it <= 16383.75) { "rpm $it" } }
+    }
 }

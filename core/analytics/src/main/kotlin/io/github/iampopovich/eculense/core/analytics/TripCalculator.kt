@@ -1,5 +1,6 @@
 package io.github.iampopovich.eculense.core.analytics
 
+import io.github.iampopovich.eculense.core.obd.PidRanges
 import io.github.iampopovich.eculense.core.model.FuelMethod
 import io.github.iampopovich.eculense.core.model.FuelType
 
@@ -50,6 +51,9 @@ object TripCalculator {
         private var standingMs = 0L
 
         fun accept(sensorId: String, value: Double, timestampMs: Long) {
+            // Q4: a reading outside the PID decoding range is dropped (not clamped: 1e308 km/h clamped to 255 would
+            // still add fake distance); the neighbours are then integrated across it (gap rule still applies).
+            if (!PidRanges.isPlausible(sensorId, value)) return
             when (sensorId) {
                 SensorIds.SPEED -> speed.add(value, timestampMs) { dt, avg ->
                     if (avg > MOVING_KMH) drivingMs += dt else standingMs += dt

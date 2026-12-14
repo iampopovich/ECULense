@@ -1,5 +1,7 @@
 package io.github.iampopovich.eculense.core.analytics
 
+import io.github.iampopovich.eculense.core.obd.PidRanges
+
 /**
  * Sensor IDs needed by analytics. Same format as in the DB: "01.05" = service 01, PID 0x05.
  * Car Scanner import stores fuel trims under the same PIDs 01.06–01.09, while voltage is often
@@ -46,6 +48,13 @@ object SensorIds {
         MODULE_VOLTAGE to "Control module voltage",
         ELM_VOLTAGE to "OBD port voltage (adapter)",
     )
+
+    /**
+     * Q4: false for a stored value that no real reply can produce (outside the SAE J1979 decoding range of a standard
+     * PID, or NaN/Infinity); see [io.github.iampopovich.eculense.core.obd.PidRanges]. Such readings are dropped from
+     * trip calculations and charts, never clamped. Stored data is not changed.
+     */
+    fun isPlausible(sensorId: String, value: Double): Boolean = PidRanges.isPlausible(sensorId, value)
 
     /** Coordinates and any other location traces never leave the app (AI tools, summary export). */
     fun isLocation(sensorId: String): Boolean {

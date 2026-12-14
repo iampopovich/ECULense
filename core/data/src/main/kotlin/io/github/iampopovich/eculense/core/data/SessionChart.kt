@@ -2,6 +2,7 @@ package io.github.iampopovich.eculense.core.data
 
 import io.github.iampopovich.eculense.core.analytics.ChartPoint
 import io.github.iampopovich.eculense.core.analytics.MinMaxDecimator
+import io.github.iampopovich.eculense.core.analytics.SensorIds
 import io.github.iampopovich.eculense.core.model.UnitsSettings
 
 /** Chart line of one sensor: points in the user's units, [unit] already converted, [sourceCount] readings read. */
@@ -27,7 +28,10 @@ object SessionChart {
         val to = minOf(range.toMs, window?.last ?: Long.MAX_VALUE)
         if (to < from) return ChartSeries(sensorId, unit, emptyList(), 0)
         val d = MinMaxDecimator(from, to, maxPoints)
-        repository.forEachSensorReading(sessionId, sensorId, from, to) { d.offer(it.timestampMs, it.value) }
+        // Q4: values outside the PID decoding range are skipped (not clamped); stored readings stay as they are.
+        repository.forEachSensorReading(sessionId, sensorId, from, to) {
+            if (SensorIds.isPlausible(sensorId, it.value)) d.offer(it.timestampMs, it.value)
+        }
         val points = d.points().map { ChartPoint(it.tMs, units.display(it.value, range.unit).first) }
         return ChartSeries(sensorId, unit, points, d.offered)
     }

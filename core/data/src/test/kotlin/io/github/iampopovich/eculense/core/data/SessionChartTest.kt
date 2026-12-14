@@ -36,4 +36,16 @@ class SessionChartTest {
         assertEquals(194.0, s.points.first().value, 1e-9)
         assertNull(SessionChart.load(r, 1, "01.0C", UnitsSettings()))
     }
+
+    @Test
+    fun `readings outside the PID range are not charted`() = runTest {
+        val r = FakeSessionRepository().apply {
+            (0 until 100).forEach { appended += SensorReading("01.0D", 60.0, "km/h", it * 1_000L) }
+            appended += SensorReading("01.0D", 1e308, "km/h", 50_500L)
+            appended += SensorReading("01.0D", -1.0, "km/h", 60_500L)
+        }
+        val s = SessionChart.load(r, 1, "01.0D", UnitsSettings())!!
+        assertEquals(60.0, s.points.maxOf { it.value }, 0.0)
+        assertEquals(60.0, s.points.minOf { it.value }, 0.0)
+    }
 }
