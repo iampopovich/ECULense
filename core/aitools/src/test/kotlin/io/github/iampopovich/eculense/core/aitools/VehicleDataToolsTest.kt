@@ -315,18 +315,21 @@ class VehicleDataToolsTest {
     @Test
     fun `toolbox registers sixteen read-only tools with argument schemas`() {
         val box = VehicleDataToolbox(ctx)
-        val tools = box.registry().tools
+        val tools = box.tools
         assertEquals(
             setOf("carProfile", "tripStats", "listSessions", "sessionStats", "sensorSummary", "findings", "dtcHistory", "maintenanceDue", "trends",
                 "fuelLog", "expenses", "engineMap", "drivingStyle", "readinessHistory", "healthChecks", "moduleDtcs"),
             tools.map { it.name }.toSet(),
         )
-        val session = tools.single { it.name == "sessionStats" }.descriptor
-        assertEquals(listOf("sessionId"), session.requiredParameters.map { it.name })
-        val sensor = tools.single { it.name == "sensorSummary" }.descriptor
-        assertTrue(sensor.optionalParameters.map { it.name }.containsAll(listOf("period", "warmOnly", "days")))
-        assertTrue(tools.single { it.name == "tripStats" }.descriptor.optionalParameters.map { it.name }.contains("days"))
-        assertTrue(tools.single { it.name == "trends" }.descriptor.optionalParameters.map { it.name }.containsAll(listOf("days", "bucket")))
+        fun properties(name: String) = tools.single { it.name == name }.parameters.getValue("properties").jsonObject.keys
+        fun required(name: String) = tools.single { it.name == name }.parameters["required"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+        assertEquals(listOf("sessionId"), required("sessionStats"))
+        assertEquals(listOf("sensorId"), required("sensorSummary"))
+        assertTrue(properties("sensorSummary").containsAll(listOf("period", "warmOnly", "days")))
+        assertTrue("days" in properties("tripStats") && "days" !in required("tripStats"))
+        assertTrue(properties("trends").containsAll(listOf("days", "bucket")))
+        // Reading only: never asks for approval, and is not offered while the car data is off.
+        assertTrue(tools.all { !it.needsApproval && it.usesUserData && it.parallel })
     }
 
     @Test
@@ -384,11 +387,10 @@ class VehicleDataToolsTest {
 
     @Test
     fun `every expert role uses only tools that exist and digest sections that exist`() {
-        val names = VehicleDataToolbox(ctx).registry().tools.map { it.name }.toSet()
+        val names = VehicleDataToolbox(ctx).tools.map { it.name }.toSet()
         ExpertRoles.ALL.forEach { r ->
             assertTrue("${r.id}: ${r.tools - names}", names.containsAll(r.tools))
             assertTrue("${r.id}: ${r.digestSections}", DigestText.SECTIONS.keys.containsAll(r.digestSections))
-            assertEquals(r.id, r.tools, VehicleDataToolbox(ctx).registry(r.tools).tools.map { it.name }.toSet())
         }
     }
 
@@ -417,7 +419,7 @@ class VehicleDataToolsTest {
 
     @Test
     fun `digest for the on-device model is plain English lines with the DTC codes`() = runBlocking {
-        val text = VehicleDataToolbox(described).digest()!!
+        val text = VehicleDataToolbox(described).digest(OVERVIEW, 180)!!
         println(text)
         assertNoJson(text)
         val lines = text.lines()
@@ -434,8 +436,12 @@ class VehicleDataToolsTest {
     @Test
     fun `digest without DTC events says so in plain English`() = runBlocking {
         analytics.noDtc = true
-        val text = VehicleDataToolbox(ctx).digest()!!
+        val text = VehicleDataToolbox(ctx).digest(OVERVIEW, 180)!!
         assertNoJson(text)
         assertTrue(text, text.lines().any { it == "Trouble codes: no trouble codes in the history" })
+    }
+
+    private companion object {
+        val OVERVIEW = listOf("carProfile", "trends", "dtcHistory", "findings", "maintenanceDue", "listSessions")
     }
 }

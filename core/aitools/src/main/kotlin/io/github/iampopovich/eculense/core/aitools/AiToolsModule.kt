@@ -1,6 +1,6 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.agents.core.tools.ToolRegistry
+import io.github.iampopovich.aikit.core.AiTool
 import io.github.iampopovich.eculense.core.ai.PromptHygiene
 import io.github.iampopovich.eculense.core.ai.VehicleToolbox
 import io.github.iampopovich.eculense.core.data.AccelCalibrations
@@ -20,7 +20,7 @@ import io.github.iampopovich.eculense.core.data.TripRepository
 import io.github.iampopovich.eculense.core.dtcdb.DtcDescriptions
 import org.koin.dsl.module
 
-/** Tool set for one dialogue turn; all read-only. */
+/** The assistant's tools over local data; all read-only. */
 internal class VehicleDataToolbox(private val ctx: ToolContext) : VehicleToolbox {
     constructor(
         analytics: AnalyticsRepository,
@@ -46,27 +46,24 @@ internal class VehicleDataToolbox(private val ctx: ToolContext) : VehicleToolbox
         ),
     )
 
-    override fun registry(): ToolRegistry = ToolRegistry {
-        tool(CarProfileTool(ctx))
-        tool(TripStatsTool(ctx))
-        tool(ListSessionsTool(ctx))
-        tool(SessionStatsTool(ctx))
-        tool(SensorSummaryTool(ctx))
-        tool(FindingsTool(ctx))
-        tool(DtcHistoryTool(ctx))
-        tool(MaintenanceDueTool(ctx))
-        tool(TrendsTool(ctx))
-        tool(FuelLogTool(ctx))
-        tool(ExpensesTool(ctx))
-        tool(EngineMapTool(ctx))
-        tool(DrivingStyleTool(ctx))
-        tool(ReadinessHistoryTool(ctx))
-        tool(HealthChecksTool(ctx))
-        tool(ModuleDtcsTool(ctx))
-    }
-
-    /** The on-device model does not call tools: the same information as plain text (no JSON — it used to just paraphrase it). */
-    override suspend fun digest(): String? = digest(DEFAULT_SECTIONS, DEFAULT_DAYS)
+    override val tools: List<AiTool> = listOf(
+        CarProfileTool(ctx),
+        TripStatsTool(ctx),
+        ListSessionsTool(ctx),
+        SessionStatsTool(ctx),
+        SensorSummaryTool(ctx),
+        FindingsTool(ctx),
+        DtcHistoryTool(ctx),
+        MaintenanceDueTool(ctx),
+        TrendsTool(ctx),
+        FuelLogTool(ctx),
+        ExpensesTool(ctx),
+        EngineMapTool(ctx),
+        DrivingStyleTool(ctx),
+        ReadinessHistoryTool(ctx),
+        HealthChecksTool(ctx),
+        ModuleDtcsTool(ctx),
+    )
 
     /**
      * Digest of only the [sections] sections (tool names, in this order); [days] — period for trends and trips.
@@ -96,17 +93,13 @@ internal class VehicleDataToolbox(private val ctx: ToolContext) : VehicleToolbox
     }
 
     companion object {
-        /** Digest without question routing: profile, six-month trends, DTCs, findings, maintenance, latest recording. */
-        val DEFAULT_SECTIONS = listOf("carProfile", TrendsTool.NAME, "dtcHistory", "findings", "maintenanceDue", "listSessions")
-        const val DEFAULT_DAYS = 180
-
         /**
          * Token budget of the digest (estimated as chars / 4, [PromptHygiene.estimateTokens]). The on-device model runs
-         * with a 4 096-token context (LocalLlmRuntime, contextLength); the rest of the system prompt (rules, roles,
-         * answer form) is ~900 tokens, the question and a short answer need ~800, which leaves ~2 400 for the data.
+         * with a 4 096-token context (LocalLlmRuntime), a quarter of which android-ai-kit leaves for the answer; the rules,
+         * roles and answer form are ~900 tokens, the question and the last turns need ~300.
          * Each tool section is already capped by [Compact.MAX_BYTES]; this caps the sum when many sections are asked.
          */
-        const val DIGEST_MAX_TOKENS = 2_400
+        const val DIGEST_MAX_TOKENS = 1_800
 
         /** Sections in the given (priority) order while the estimate stays within [maxTokens]; the rest is dropped. */
         internal fun fitDigest(parts: List<String>, maxTokens: Int = DIGEST_MAX_TOKENS): String? {

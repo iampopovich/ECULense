@@ -27,6 +27,11 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ECULense"
+// The shared AI assistant library: clone android-ai-kit next to this repository, or set aikit.dir in local.properties.
+includeBuild(
+    java.util.Properties().apply { file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }
+        .getProperty("aikit.dir") ?: "../android-ai-kit",
+)
 include(":app")
 include(":core:model")
 include(":core:ui")

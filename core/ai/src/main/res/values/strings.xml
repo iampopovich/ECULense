@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_role_diagnostician">Diagnostician</string>
+    <string name="ai_role_engine">Engine specialist</string>
+    <string name="ai_role_cooling">Cooling specialist</string>
+    <string name="ai_role_electrical">Electrician</string>
+    <string name="ai_role_usage">Operations analyst</string>
+    <string name="ai_role_fuel">Economist</string>
+    <string name="ai_role_service">Service advisor</string>
+    <string name="ai_role_model_expert">Model expert</string>
+    <string name="ai_role_body">Body repair specialist</string>
+    <string name="ai_role_defect">Parts inspector</string>
+</resources>

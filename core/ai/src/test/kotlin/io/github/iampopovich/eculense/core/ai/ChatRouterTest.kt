@@ -34,6 +34,13 @@ class ChatRouterTest {
         Row("hi", ChatIntent.SMALLTALK, null),
         Row("привет", ChatIntent.SMALLTALK, null),
         Row("Привет!", ChatIntent.SMALLTALK, null),
+        Row("ржавеют пороги, что делать", ChatIntent.INSPECTION, "body"),
+        Row("вмятина на двери и облезла краска", ChatIntent.INSPECTION, "body"),
+        Row("how do I stop rust on the wheel arch", ChatIntent.INSPECTION, "body"),
+        Row("есть люфт в шаровой, это износ?", ChatIntent.INSPECTION, "defect"),
+        Row("какая компрессия считается нормальной", ChatIntent.INSPECTION, "defect"),
+        Row("что смотреть при осмотре машины перед покупкой", ChatIntent.INSPECTION, "defect"),
+        Row("the ball joint is worn, is there free play", ChatIntent.INSPECTION, "defect"),
         Row("ну и как", ChatIntent.OVERVIEW, "usage", 180),
     )
 
@@ -118,18 +125,16 @@ class ChatRouterTest {
         val roles = ExpertRoles.ALL
         assertEquals(roles.size, roles.map { it.id }.toSet().size)
         assertEquals(
-            listOf("diagnostician", "engine", "cooling", "electrical", "usage", "fuel", "service", "model_expert"),
+            listOf("diagnostician", "engine", "cooling", "electrical", "usage", "fuel", "service", "model_expert", "body", "defect"),
             roles.map { it.id },
         )
-        val trend = route("как моя машина ведет себя последние полгода")
         roles.forEach { r ->
             assertTrue(r.id, r.tools.isNotEmpty() && r.keywords.isNotEmpty())
-            listOf(r.prompt, SystemPrompts.expert(r, trend, "en"), SystemPrompts.direct(r, trend, "en")).forEach { p ->
+            listOf(r.prompt, r.limits).forEach { p ->
                 assertFalse("${r.id}: $p", p.contains("what to check yourself") || p.contains("when to go to a service shop"))
             }
-            assertTrue(r.id, SystemPrompts.expert(r, trend, "en").contains("days=180"))
         }
-        assertEquals(setOf("dtcHistory", "findings", "carProfile", "readinessHistory", "healthChecks"), ExpertRoles.DIAGNOSTICIAN.tools)
+        assertEquals(setOf("dtcHistory", "moduleDtcs", "findings", "carProfile", "readinessHistory", "healthChecks"), ExpertRoles.DIAGNOSTICIAN.tools)
         assertEquals(setOf("trends", "tripStats", "listSessions", "drivingStyle"), ExpertRoles.USAGE.tools)
         assertEquals(setOf("carProfile"), ExpertRoles.MODEL_EXPERT.tools)
         // the old template lives on only in the answer format for fault questions
@@ -137,7 +142,7 @@ class ChatRouterTest {
         ChatIntent.entries.filter { it != ChatIntent.DIAGNOSE }.forEach { i ->
             assertFalse(i.name, SystemPrompts.answerForm(i).contains("what to check yourself"))
         }
-        assertFalse(SystemPrompts.mechanic("en").contains("what to check yourself"))
+        assertFalse(SystemPrompts.RULES.contains("what to check yourself"))
         assertTrue("Знаток модели помечает общие знания", ExpertRoles.MODEL_EXPERT.prompt.contains("based on general knowledge, not on your data"))
     }
 

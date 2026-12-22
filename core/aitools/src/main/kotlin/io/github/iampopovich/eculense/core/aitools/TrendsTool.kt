@@ -1,7 +1,6 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.agents.core.tools.annotations.LLMDescription
-import ai.koog.serialization.typeToken
+import io.github.iampopovich.aikit.core.AiDescription
 import io.github.iampopovich.eculense.core.analytics.BucketTrend
 import io.github.iampopovich.eculense.core.analytics.SensorIds
 import io.github.iampopovich.eculense.core.analytics.TrendBucket
@@ -16,8 +15,8 @@ import kotlinx.serialization.json.put
 
 @Serializable
 data class TrendsArgs(
-    @property:LLMDescription("days back from today, 7..730; 180 = half a year, 365 = a year") val days: Int = 180,
-    @property:LLMDescription("month or week; default: week when days <= 45, otherwise month") val bucket: String? = null,
+    @AiDescription("days back from today, 7..730; 180 = half a year, 365 = a year") val days: Int = 180,
+    @AiDescription("month or week; default: week when days <= 45, otherwise month") val bucket: String? = null,
 )
 
 /**
@@ -25,7 +24,7 @@ data class TrendsArgs(
  * and the "change" from the first to the last bucket with enough data. [Trends] (:core:analytics) computes; this is JSON only.
  */
 internal class TrendsTool(ctx: ToolContext) : VehicleTool<TrendsArgs>(
-    typeToken<TrendsArgs>(), NAME,
+    TrendsArgs.serializer(), NAME,
     "Trends of the active car over the last N days, by month (by week when days <= 45), newest first: trips, km, fuel, l/100km, " +
         "idle (standing) share, average trip length; per bucket medians of coolant temp (and max), voltage while running " +
         "(median and minimum), warm fuel trims, warm idle rpm with the number of readings; DTC events and codes first seen. " +

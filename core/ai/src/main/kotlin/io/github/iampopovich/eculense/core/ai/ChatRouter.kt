@@ -10,6 +10,8 @@ data class ChatRoute(
     val days: Int?,
     /** Sections the question itself asks for (readiness, last health check), on top of the roles' ones. */
     val topicSections: List<String> = emptyList(),
+    /** false: no word of the question told what it is about, the overview is only a guess. */
+    val recognized: Boolean = true,
 ) {
     /** Period for trends and trips: from the question, or half a year. */
     val periodDays: Int get() = days ?: ChatRouter.DEFAULT_DAYS
@@ -72,6 +74,7 @@ object ChatRouter {
             ExpertRoles.FUEL -> ChatIntent.FUEL
             ExpertRoles.SERVICE -> ChatIntent.MAINTENANCE
             ExpertRoles.MODEL_EXPERT -> ChatIntent.MODEL
+            ExpertRoles.BODY, ExpertRoles.DEFECT -> ChatIntent.INSPECTION
             else -> if (problem.containsMatchIn(q)) ChatIntent.DIAGNOSE else ChatIntent.SENSOR
         }
         val roles = when (intent) {
@@ -82,7 +85,7 @@ object ChatRouter {
             else -> hit
         }.distinct().take(MAX_ROLES)
         val periodDays = days ?: if (intent == ChatIntent.OVERVIEW || intent == ChatIntent.TREND) DEFAULT_DAYS else null
-        return ChatRoute(intent, roles, periodDays, topicSections)
+        return ChatRoute(intent, roles, periodDays, topicSections, recognized = lead != null)
     }
 
     /** A readiness / health-check topic outweighs incidental keywords («техосмотр» is not a maintenance question). */
@@ -189,6 +192,19 @@ internal object RouterKeywords {
         "последн(яя|ей|юю|ее|ие|их) проверк", "что показал(а|и)? (последн(яя|ие) )?проверк", "проверк(а|у|и|ой)? за (одну )?минуту",
         "быстр(ая|ую|ой|ые|ых) проверк", "результат(ы|а|ов)? (последней |быстрой )?проверк", "проверк(а|и|у)? (здоровья|состояния)",
         "health check", "quick check", "last check", "check results?", "(the )?check show",
+    )
+
+    val BODY = listOf(
+        "кузов", "ржав", "коррози", "гниет", "гниль", "гнил(ой|ые|ая)", "порог(и|ов|а|ам|ах|е)?\\b", "арк(а|и|у|ах|е)\\b", "вмятин", "царапин", "скол(ы|ов|а)?\\b",
+        "покрас", "краск", "лкп\\b", "шпатл", "шпакл", "сварк", "заварить", "переварить", "бампер", "крыл(о|а|ья|е)\\b", "двер(ь|и|ей|ца|цы)\\b", "капот",
+        "крыш(а|у|и|е)\\b", "днищ", "лонжерон", "антикор", "полиров", "лобов(ое|ого) стекл", "рихтов",
+        "body(work)?\\b", "rust", "corrosion", "paint", "dent(s|ed)?\\b", "scratch", "sills?\\b", "rocker panel", "fender", "bumper", "weld", "underbody", "wheel arch",
+    )
+
+    val DEFECT = listOf(
+        "дефект", "износ", "изношен", "люфт", "зазор", "компресси", "эндоскоп", "выработк", "задир", "трещин", "состояние (детал|узл|мотор|двигател|подвеск)",
+        "осмотр[а-я]* (машин|авто|перед|при)", "перед покупк", "при покупке", "остаточн",
+        "wear\\b", "worn", "clearance", "compression", "borescope", "crack", "defect", "free play", "scoring", "condition of", "before buying", "pre-purchase",
     )
 
     val MODEL_EXPERT = listOf(

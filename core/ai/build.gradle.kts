@@ -10,17 +10,8 @@ dependencies {
     implementation(project(":core:model"))
     // Keystore cipher for API keys (shared module; the AI package re-exports it as typealiases).
     api(project(":core:secrets"))
-    implementation(libs.koog.agents)
-    // Provider clients from koog-spring-boot-starter: OpenRouter, Google, DeepSeek, Mistral, Ollama
-    // (OpenAI and Anthropic come with koog-agents).
-    implementation(libs.koog.openrouter)
-    implementation(libs.koog.google)
-    implementation(libs.koog.deepseek)
-    implementation(libs.koog.mistral)
-    implementation(libs.koog.ollama)
-    // Parsing Koog client errors (SerializationException = server replied in a non-API format).
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.datastore.preferences)
+    // The shared assistant: connection, chat, experts, memory, screens. The features use its screens directly.
+    api("io.github.iampopovich:aikit")
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     androidTestImplementation(libs.androidx.room.testing)

@@ -69,7 +69,8 @@ Plug in an inexpensive ELM327 adapter, watch live data, read and clear trouble c
 
 **AI assistant (optional)**
 - A chat that reads your car's data on its own: code history, findings, sensor statistics, trips and monthly trends, maintenance.
-- Questions go to experts (diagnostician, engine, electrical, usage analyst, fuel economist, service and more): each looks at its own data, and an editor writes one answer to the question you asked. Under the answer you see who worked on it and their notes. The on-device model answers in a single call "in all the needed roles at once" — several calls in a row are too slow on a phone.
+- Questions go to experts (diagnostician, engine, electrical, body repair, parts inspector, usage analyst, fuel economist, service and more): each looks at its own data, and their views become one answer to the question you asked. Under the answer you see who worked on it and what they said.
+- The assistant learns as you use it: it keeps notes about the car and its owner, writes down solutions that worked and saves plans and defect lists. All of it stays on the phone and can be viewed and deleted in the assistant settings. The on-device model answers in a single call "in all the needed roles at once" — several calls in a row are too slow on a phone.
 - Any provider from the [Koog](https://github.com/JetBrains/koog) presets (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, Mistral, Ollama) or your own OpenAI-compatible server.
 - A model running on the phone itself (the "Local" build). Before downloading, the app estimates whether your device can handle it; after downloading, it runs a benchmark and shows the real speed.
 
@@ -112,7 +113,7 @@ Requires Android 8.0 or newer and an ELM327 v1.5+ adapter. Cheap clones labelled
 
 ### Building
 
-You need JDK 17+ (CI uses 21) and the Android SDK.
+You need JDK 17+ (CI uses 21) and the Android SDK. The AI assistant library must sit next to this repository: `git clone https://github.com/iampopovich/android-ai-kit ../android-ai-kit` (for another path set `aikit.dir` in `local.properties`).
 
 ```bash
 ./gradlew build                          # everything: both flavors, unit tests, lint
@@ -149,7 +150,7 @@ core/
   backup                  background import and ECULense backups
   datapacks               on-demand reference data downloads
   vehicledb, dtcdb, obdb  reference data: vehicles, trouble codes, extended PIDs
-  ai, aitools             LLMs via Koog, tools exposing the car's data
+  ai, aitools             the assistant's experts and rules (on android-ai-kit), tools exposing the car's data
   ailocal                 on-device models (local build only)
   analyticstext, obdtext  localized texts for findings, OBD errors and PID names
   background              background analysis and notifications

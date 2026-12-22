@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_role_diagnostician">Диагност</string>
+    <string name="ai_role_engine">Моторист</string>
+    <string name="ai_role_cooling">Специалист по охлаждению</string>
+    <string name="ai_role_electrical">Электрик</string>
+    <string name="ai_role_usage">Аналитик эксплуатации</string>
+    <string name="ai_role_fuel">Экономист</string>
+    <string name="ai_role_service">Мастер ТО</string>
+    <string name="ai_role_model_expert">Знаток модели</string>
+    <string name="ai_role_body">Кузовщик</string>
+    <string name="ai_role_defect">Дефектолог</string>
+</resources>

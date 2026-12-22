@@ -1,6 +1,5 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.serialization.typeToken
 import io.github.iampopovich.eculense.core.obd.ModuleDtcRead
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +12,7 @@ import kotlinx.serialization.json.put
  * codes with status flags. English only (LLM-facing).
  */
 internal class ModuleDtcsTool(ctx: ToolContext) : VehicleTool<NoArgs>(
-    typeToken<NoArgs>(), NAME,
+    NoArgs.serializer(), NAME,
     "Latest scan of the car's modules (engine, transmission, ABS/ESC, body, cluster...) made on the Vehicle modules screen: " +
         "date, protocol and per module its address, and either its trouble codes with status flags (confirmed, pending, " +
         "test_failed = failing now, warning_lamp) or why none were read (not_supported, no_reply, refused). Airbag (SRS) " +

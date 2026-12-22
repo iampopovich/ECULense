@@ -1,19 +1,26 @@
 package io.github.iampopovich.eculense.core.ai
 
-import ai.koog.prompt.executor.model.PromptExecutor
-import ai.koog.prompt.llm.LLModel
+import io.github.iampopovich.aikit.core.EngineLimits
+import io.github.iampopovich.aikit.core.LlmChunk
+import io.github.iampopovich.aikit.core.LlmEngine
+import io.github.iampopovich.aikit.core.LlmRequest
+import io.github.iampopovich.aikit.core.ProviderInfo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /**
- * On-device model (implemented by the optional :core:ailocal module; without it — cloud providers only).
- * If the on-device model is selected as the provider, [KoogLlmGateway] runs the chat through it, while the saved
- * cloud settings (and key) stay untouched — they can be restored in the wizard.
+ * On-device model (implemented by the optional :core:ailocal module; without it — cloud providers only). While it is
+ * selected, the chat runs through it and the saved cloud connection stays untouched.
  */
 interface OnDeviceLlm {
-    /** Selected local model, ready for chat; null — the «On device» provider is not selected. */
-    suspend fun session(): OnDeviceSession?
+    /**
+     * The selected local model; null — none is selected. Must be cheap and not throw: it is asked whenever the chat
+     * opens. The weights load in [LlmEngine.stream], failures come from there.
+     */
+    suspend fun engine(): LlmEngine?
 
-    /** For the AI wizard summary: what is selected and how the model did in the test; null — nothing selected. */
+    /** For the settings: what is selected and how the model did in the test; null — nothing selected. */
     val summary: Flow<OnDeviceSummary?>
 
     /** The user picked a cloud provider: the local model is no longer active (files are kept). */
@@ -31,15 +38,13 @@ data class OnDeviceSummary(
 /** Speed test verdict of the selected local model. */
 enum class OnDeviceRating { COMFORT, SLOW, UNSUITABLE }
 
-/**
- * Local model ready for chat. [executor] belongs to the model module (the engine takes seconds to load and holds
- * gigabytes); the gateway does not close it. [streaming] = false — the answer arrives whole (the Koog LiteRT client
- * has no streaming): the gateway shows a thinking status. [supportsTools] = false — vehicle data tools are not passed.
- */
-class OnDeviceSession(
-    val info: ProviderInfo,
-    val model: LLModel,
-    val executor: PromptExecutor,
-    val streaming: Boolean,
-    val supportsTools: Boolean,
-)
+/** The model on the phone while it is selected, otherwise the provider connected in the settings. */
+internal class SwitchingEngine(private val cloud: LlmEngine, private val onDevice: OnDeviceLlm?) : LlmEngine {
+    private suspend fun current(): LlmEngine = onDevice?.engine() ?: cloud
+
+    override suspend fun provider(): ProviderInfo? = current().provider()
+
+    override suspend fun limits(): EngineLimits = current().limits()
+
+    override fun stream(request: LlmRequest): Flow<LlmChunk> = flow { emitAll(current().stream(request)) }
+}

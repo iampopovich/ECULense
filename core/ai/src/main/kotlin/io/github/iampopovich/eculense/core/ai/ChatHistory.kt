@@ -1,9 +1,5 @@
 package io.github.iampopovich.eculense.core.ai
 
-import ai.koog.agents.chatMemory.feature.ChatHistoryProvider
-import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.RequestMetaInfo
-import ai.koog.prompt.message.ResponseMetaInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -12,8 +8,15 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import androidx.room.Transaction
+import io.github.iampopovich.aikit.core.ChatHistoryStore
+import io.github.iampopovich.aikit.core.ChatMessage
+import io.github.iampopovich.aikit.core.Conversation
+import io.github.iampopovich.aikit.core.ConversationRecord
+import io.github.iampopovich.aikit.core.SavedMessage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * AI chat history — its own small database ai_chat.db inside :core:ai: the AI module is removed together with it,
@@ -34,10 +37,28 @@ interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY position")
     suspend fun messages(conversationId: String): List<ChatMessageEntity>
 
+    @Query("SELECT * FROM chat_messages ORDER BY conversationId, position")
+    fun observeAll(): Flow<List<ChatMessageEntity>>
+
     @Insert suspend fun insertAll(items: List<ChatMessageEntity>)
 
     @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
     suspend fun delete(conversationId: String)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun deleteAll()
+
+    @Transaction
+    suspend fun append(conversationId: String, items: List<ChatMessageEntity>) {
+        val next = (messages(conversationId).lastOrNull()?.position ?: -1) + 1
+        insertAll(items.mapIndexed { i, m -> m.copy(conversationId = conversationId, position = next + i) })
+    }
+
+    @Transaction
+    suspend fun replaceAll(items: List<ChatMessageEntity>) {
+        deleteAll()
+        insertAll(items)
+    }
 }
 
 @Database(entities = [ChatMessageEntity::class], version = 1)
@@ -45,77 +66,49 @@ abstract class AiChatDatabase : RoomDatabase() {
     abstract fun messages(): ChatMessageDao
 }
 
-/** History storage for Koog ChatMemory + full dialogue text for the screen. */
-internal interface ChatHistoryStore : ChatHistoryProvider {
-    suspend fun transcript(conversationId: String): List<ChatMessage>
-    suspend fun delete(conversationId: String)
-
-    companion object {
-        /** How many recent messages go to the model as context (≈10 question-answer pairs): beyond that it's wasted tokens. */
-        const val WINDOW = 20
-    }
-}
-
-/**
- * ChatMemory saves the whole turn prompt: the loaded history window + new messages. To avoid losing what is
- * older than the window, we append only the tail that isn't there yet: find the longest end of the stored list
- * that matches the start of the incoming one.
- */
-internal object HistoryMerge {
-    fun newTail(stored: List<ChatMessage>, incoming: List<ChatMessage>): List<ChatMessage> {
-        for (k in minOf(stored.size, incoming.size) downTo 1) {
-            if (stored.takeLast(k) == incoming.take(k)) return incoming.drop(k)
-        }
-        return incoming
-    }
-}
-
-internal fun Message.toChatMessage(): ChatMessage? = when (this) {
-    is Message.User -> ChatMessage(ChatMessage.Role.USER, textContent())
-    is Message.Assistant -> ChatMessage(ChatMessage.Role.ASSISTANT, textContent())
-    else -> null
-}?.takeIf { it.text.isNotBlank() }
-
-internal fun ChatMessage.toKoog(): Message = when (role) {
-    ChatMessage.Role.USER -> Message.User(text, RequestMetaInfo.Empty)
-    ChatMessage.Role.ASSISTANT -> Message.Assistant(text, ResponseMetaInfo.Empty)
-}
-
+/** Dialogs of the assistant in ai_chat.db: the app backup knows this file, and it holds the chats of older versions. */
 internal class RoomChatHistory(private val dao: ChatMessageDao, private val clock: () -> Long = System::currentTimeMillis) : ChatHistoryStore {
-    private val mutex = Mutex()
+    private fun role(e: ChatMessageEntity) = ChatMessage.Role.entries.firstOrNull { it.name == e.role }
 
-    override suspend fun store(conversationId: String, messages: List<Message>) = mutex.withLock {
-        val stored = dao.messages(conversationId)
-        val tail = HistoryMerge.newTail(stored.map { ChatMessage(ChatMessage.Role.valueOf(it.role), it.text) }, messages.mapNotNull { it.toChatMessage() })
-        val now = clock()
-        dao.insertAll(tail.mapIndexed { i, m -> ChatMessageEntity(conversationId = conversationId, position = stored.size + i, role = m.role.name, text = m.text, createdAtMs = now) })
-    }
+    private fun entity(conversationId: String, position: Int, role: ChatMessage.Role, text: String, at: Long) =
+        ChatMessageEntity(conversationId = conversationId, position = position, role = role.name, text = text, createdAtMs = at)
 
-    override suspend fun load(conversationId: String): List<Message> =
-        transcript(conversationId).takeLast(ChatHistoryStore.WINDOW).map { it.toKoog() }
+    private fun List<ChatMessageEntity>.records(): List<ConversationRecord> = groupBy { it.conversationId }
+        .map { (id, list) -> ConversationRecord(id, messages = list.mapNotNull { e -> role(e)?.let { SavedMessage(it, e.text, e.createdAtMs) } }) }
+
+    private fun List<ConversationRecord>.summaries(): List<Conversation> = filter { it.messages.isNotEmpty() }.map { r ->
+        val title = r.messages.firstOrNull { it.role == ChatMessage.Role.USER }?.text.orEmpty().trim().lineSequence().first().take(TITLE)
+        Conversation(r.id, title, r.messages.first().at, r.messages.last().at, r.messages.size)
+    }.sortedByDescending { it.updatedAt }
+
+    override fun conversations(): Flow<List<Conversation>> = dao.observeAll().map { it.records().summaries() }
 
     override suspend fun transcript(conversationId: String): List<ChatMessage> =
-        dao.messages(conversationId).mapNotNull { e -> runCatching { ChatMessage(ChatMessage.Role.valueOf(e.role), e.text) }.getOrNull() }
+        dao.messages(conversationId).mapNotNull { e -> role(e)?.let { ChatMessage(it, e.text) } }
 
-    override suspend fun delete(conversationId: String) = dao.delete(conversationId)
-}
-
-/** For tests and as a fallback: the same behavior in memory. */
-internal class InMemoryChatHistory : ChatHistoryStore {
-    private val mutex = Mutex()
-    private val all = mutableMapOf<String, List<ChatMessage>>()
-
-    override suspend fun store(conversationId: String, messages: List<Message>) = mutex.withLock {
-        val stored = all[conversationId].orEmpty()
-        all[conversationId] = stored + HistoryMerge.newTail(stored, messages.mapNotNull { it.toChatMessage() })
+    override suspend fun append(conversationId: String, messages: List<ChatMessage>) {
+        val now = clock()
+        dao.append(conversationId, messages.map { entity(conversationId, 0, it.role, it.text, now) })
     }
 
-    override suspend fun load(conversationId: String): List<Message> =
-        transcript(conversationId).takeLast(ChatHistoryStore.WINDOW).map { it.toKoog() }
+    override suspend fun delete(conversationId: String) = dao.delete(conversationId)
 
-    override suspend fun transcript(conversationId: String): List<ChatMessage> = mutex.withLock { all[conversationId].orEmpty() }
+    /** The app shows one dialog and no list of them, so there is no place for a title. */
+    override suspend fun rename(conversationId: String, title: String) = Unit
 
-    override suspend fun delete(conversationId: String) {
-        mutex.withLock { all.remove(conversationId) }
+    override suspend fun search(query: String): List<Conversation> {
+        val q = query.trim()
+        return all().filter { r -> r.messages.any { it.text.contains(q, ignoreCase = true) } }.summaries()
+    }
+
+    override suspend fun deleteAll() = dao.deleteAll()
+
+    override suspend fun all(): List<ConversationRecord> = dao.observeAll().first().records()
+
+    override suspend fun replaceAll(records: List<ConversationRecord>) =
+        dao.replaceAll(records.flatMap { r -> r.messages.mapIndexed { i, m -> entity(r.id, i, m.role, m.text, m.at) } })
+
+    private companion object {
+        const val TITLE = 60
     }
 }

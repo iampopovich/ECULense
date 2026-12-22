@@ -30,6 +30,10 @@ interface FullScreenDestination
 @Serializable data object SessionsDestination : NavKey
 @Serializable data class SessionDetailDestination(val sessionId: Long) : NavKey
 @Serializable data object AiSettingsDestination : NavKey
+/** What the assistant noted, learned and saved; opened from the AI settings. */
+@Serializable data object AiMemoryDestination : NavKey
+@Serializable data object AiSkillsDestination : NavKey
+@Serializable data object AiArtifactsDestination : NavKey
 @Serializable data class AiChatDestination(val prefill: String? = null) : NavKey
 @Serializable data object CarDestination : NavKey
 @Serializable data object StatsDestination : NavKey

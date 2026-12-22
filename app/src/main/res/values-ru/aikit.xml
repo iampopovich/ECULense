@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The library says «ты», this app says «вы»: same names, the app wins. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ExtraTranslation">
+    <string name="aikit_consent_section">Отправка ваших данных</string>
+    <string name="aikit_consent_none">Вы ещё не разрешали ни одному провайдеру получать ваши данные. Приложение спросит перед первым запросом.</string>
+    <string name="aikit_consent_granted_hint">Разрешено получать ваши данные</string>
+    <string name="aikit_model_locked">Сначала проверьте подключение: список моделей придёт с сервера.</string>
+    <string name="aikit_ollama_note">Ollama на этом устройстве (адрес по умолчанию, без ключа). Ollama на ПК в сети: выберите «Другой» и http://IP:11434/v1.</string>
+    <string name="aikit_err_key_missing_check">Введите API-ключ.</string>
+    <string name="aikit_check_401">Неверный API-ключ (401). Проверьте, что ключ скопирован полностью.</string>
+    <string name="aikit_check_403">Доступ запрещён (403): провайдер блокирует запросы из этой сети или региона. Включите VPN и проверьте снова.</string>
+    <string name="aikit_check_unreachable_hint">проверьте адрес и интернет</string>
+    <string name="aikit_url_empty">Введите адрес сервера</string>
+    <string name="aikit_net_no_api">по этому адресу нет API (404), проверьте адрес</string>
+    <string name="aikit_net_not_api">сервер ответил не в формате API, проверьте адрес</string>
+    <string name="aikit_net_dns">сервер не найден (DNS), проверьте адрес и интернет</string>
+    <string name="aikit_chat_empty">Спросите что угодно. Отвечает подключённый ИИ-провайдер, в ответах бывают ошибки.</string>
+    <string name="aikit_input_hint">Спросите о машине или ошибке</string>
+    <string name="aikit_status_collecting">Собираю ваши данные…</string>
+    <string name="aikit_consent_title">Отправить ваши данные ИИ-провайдеру?</string>
+    <string name="aikit_consent_intro">Чтобы ответить по вашей машине, приложение отправит:</string>
+    <string name="aikit_err_401">Ошибка авторизации (401): неверный или отозванный API-ключ. Проверьте ключ в настройках подключения.</string>
+    <string name="aikit_err_404">Модель или адрес не найдены (404): проверьте название модели.</string>
+    <string name="aikit_err_429">Слишком много запросов (429): подождите и повторите.</string>
+    <string name="aikit_err_server">Сервер провайдера недоступен (%1$d). Попробуйте позже.</string>
+    <string name="aikit_err_network">Нет связи с сервером ИИ: проверьте интернет и адрес сервера.</string>
+    <string name="aikit_memory_intro">Заметки, которые ассистент пишет после каждого ответа; хранятся на этом устройстве. Уходят только провайдеру, которому вы разрешили получать ваши данные.</string>
+    <string name="aikit_err_empty_answer">Модель вернула пустой ответ. Повторите или выберите другую модель.</string>
+    <string name="aikit_err_bad_structured">Модель ответила в неожиданном формате. Повторите или выберите другую модель.</string>
+    <string name="aikit_profile_about_hint">Что ассистенту стоит о вас знать</string>
+    <string name="aikit_memory_about_you">О вас</string>
+    <string name="aikit_on_device_note">Модель работает на телефоне: интернет не нужен, но отвечает медленнее и ошибается чаще облачных. Перепроверяйте её советы.</string>
+    <string name="aikit_memory_clear_text">Будут удалены все заметки и их история. Ваши собственные записи останутся.</string>
+</resources>

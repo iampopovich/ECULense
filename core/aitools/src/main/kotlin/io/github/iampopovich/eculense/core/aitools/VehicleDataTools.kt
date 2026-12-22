@@ -1,9 +1,9 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.agents.core.tools.SimpleTool
-import ai.koog.agents.core.tools.annotations.LLMDescription
-import ai.koog.serialization.TypeToken
-import ai.koog.serialization.typeToken
+import io.github.iampopovich.aikit.core.AiTool
+import io.github.iampopovich.aikit.core.aiTool
+import io.github.iampopovich.aikit.core.AiDescription
+import kotlinx.serialization.KSerializer
 import android.util.Log
 import io.github.iampopovich.eculense.core.analytics.SensorIds
 import io.github.iampopovich.eculense.core.analytics.Severity
@@ -157,18 +157,26 @@ internal fun periodStart(period: String?, days: Int?, now: Long): Pair<Long, Str
 
 /**
  * Base tool: read-only over the active car; the response is compact JSON, its size is logged.
- * Typed [SimpleTool]s with @Serializable arguments rather than @Tool methods of [ai.koog.agents.core.tools.reflect.ToolSet]:
- * no kotlin-reflect at call time, and arguments are validated by kotlinx.serialization.
+ * Arguments are @Serializable classes: the kit builds the schema from them and validates what the model sent.
  */
-internal abstract class VehicleTool<A>(
-    argsType: TypeToken,
-    name: String,
-    description: String,
+internal abstract class VehicleTool<A : Any>(
+    serializer: KSerializer<A>,
+    override val name: String,
+    override val description: String,
     protected val ctx: ToolContext,
-) : SimpleTool<A>(argsType, name, description) {
+) : AiTool {
+    private val tool = aiTool(name, description, serializer) { args -> execute(args) }
+
+    override val parameters: JsonObject get() = tool.parameters
+
+    /** Reads only, so several tools may run at once. */
+    override val parallel: Boolean get() = true
+
+    override suspend fun call(args: JsonObject): String = tool.call(args)
+
     protected abstract suspend fun answer(args: A, carId: Long): JsonObject
 
-    final override suspend fun execute(args: A): String {
+    suspend fun execute(args: A): String {
         val json = json(args).toString()
         ctx.log(name, json.toByteArray().size, json)
         return json
@@ -198,34 +206,34 @@ class NoArgs
 
 @Serializable
 data class PeriodArgs(
-    @property:LLMDescription("week, month, year or all") val period: String = "all",
-    @property:LLMDescription("optional number of days back from today (e.g. 180 for half a year); overrides period") val days: Int? = null,
+    @AiDescription("week, month, year or all") val period: String = "all",
+    @AiDescription("optional number of days back from today (e.g. 180 for half a year); overrides period") val days: Int? = null,
 )
 
 @Serializable
 data class ListSessionsArgs(
-    @property:LLMDescription("max sessions, 1..20, newest first") val limit: Int = 10,
-    @property:LLMDescription("optional start date YYYY-MM-DD") val from: String? = null,
-    @property:LLMDescription("optional end date YYYY-MM-DD") val to: String? = null,
+    @AiDescription("max sessions, 1..20, newest first") val limit: Int = 10,
+    @AiDescription("optional start date YYYY-MM-DD") val from: String? = null,
+    @AiDescription("optional end date YYYY-MM-DD") val to: String? = null,
 )
 
 @Serializable
-data class SessionArgs(@property:LLMDescription("session id from listSessions") val sessionId: Long)
+data class SessionArgs(@AiDescription("session id from listSessions") val sessionId: Long)
 
 @Serializable
 data class SensorArgs(
-    @property:LLMDescription("sensor id, e.g. 01.05 coolant, 01.0C rpm, 01.10 MAF, 01.07/01.09 long-term fuel trim, 01.06/01.08 short-term trim, elm.voltage or 01.42 voltage")
+    @AiDescription("sensor id, e.g. 01.05 coolant, 01.0C rpm, 01.10 MAF, 01.07/01.09 long-term fuel trim, 01.06/01.08 short-term trim, elm.voltage or 01.42 voltage")
     val sensorId: String,
-    @property:LLMDescription("week, month, year or all") val period: String = "all",
-    @property:LLMDescription("only readings after the engine reached 80 C in that session") val warmOnly: Boolean = false,
-    @property:LLMDescription("optional number of days back from today; overrides period") val days: Int? = null,
+    @AiDescription("week, month, year or all") val period: String = "all",
+    @AiDescription("only readings after the engine reached 80 C in that session") val warmOnly: Boolean = false,
+    @AiDescription("optional number of days back from today; overrides period") val days: Int? = null,
 )
 
 @Serializable
-data class LimitArgs(@property:LLMDescription("max items") val limit: Int = 10)
+data class LimitArgs(@AiDescription("max items") val limit: Int = 10)
 
 internal class CarProfileTool(ctx: ToolContext) : VehicleTool<NoArgs>(
-    typeToken<NoArgs>(), "carProfile", "Car profile of the active car: brand, model, year, engine, fuel, gearbox, odometer, service intervals. No VIN.", ctx,
+    NoArgs.serializer(), "carProfile", "Car profile of the active car: brand, model, year, engine, fuel, gearbox, odometer, service intervals. No VIN.", ctx,
 ) {
     override suspend fun answer(args: NoArgs, carId: Long): JsonObject {
         val car = ctx.cars.cars().firstOrNull { it.id == carId } ?: return Compact.noData("no car profile")
@@ -267,7 +275,7 @@ internal class CarProfileTool(ctx: ToolContext) : VehicleTool<NoArgs>(
 }
 
 internal class TripStatsTool(ctx: ToolContext) : VehicleTool<PeriodArgs>(
-    typeToken<PeriodArgs>(), "tripStats",
+    PeriodArgs.serializer(), "tripStats",
     "Trip totals for a period (trips imported from Car Scanner and trips computed from own recordings, fuel of those may be a MAF estimate): count, km, fuel, average l/100km, driving/standing hours, fuel cost, the last trip and recent months.",
     ctx,
 ) {
@@ -321,7 +329,7 @@ internal class TripStatsTool(ctx: ToolContext) : VehicleTool<PeriodArgs>(
 }
 
 internal class ListSessionsTool(ctx: ToolContext) : VehicleTool<ListSessionsArgs>(
-    typeToken<ListSessionsArgs>(), "listSessions",
+    ListSessionsArgs.serializer(), "listSessions",
     "Recorded OBD sessions (live recordings and Car Scanner imports), newest first: id, local start time, duration in minutes, source, number of readings, events (engine stalls and driver marks, when any). Use the id with sessionStats.",
     ctx,
 ) {
@@ -357,7 +365,7 @@ internal class ListSessionsTool(ctx: ToolContext) : VehicleTool<ListSessionsArgs
 }
 
 internal class SessionStatsTool(ctx: ToolContext) : VehicleTool<SessionArgs>(
-    typeToken<SessionArgs>(), "sessionStats",
+    SessionArgs.serializer(), "sessionStats",
     "Statistics of one session per sensor (n, min, avg, max, p95; values in the given unit) plus rule findings for that session and its events (engine_stall = rpm dropped to 0 while the ECU kept answering; user_mark = the driver tapped 'mark event'; look at the data +-2 min around them).",
     ctx,
 ) {
@@ -395,7 +403,7 @@ internal class SessionStatsTool(ctx: ToolContext) : VehicleTool<SessionArgs>(
 }
 
 internal class SensorSummaryTool(ctx: ToolContext) : VehicleTool<SensorArgs>(
-    typeToken<SensorArgs>(), "sensorSummary",
+    SensorArgs.serializer(), "sensorSummary",
     "Summary of one sensor across all sessions of a period: n, sessions, min, median, avg, p95, max. warmOnly=true keeps readings after the engine reached 80 C.",
     ctx,
 ) {
@@ -449,7 +457,7 @@ internal fun normJson(n: io.github.iampopovich.eculense.core.analytics.Norm) = b
 }
 
 internal class FindingsTool(ctx: ToolContext) : VehicleTool<LimitArgs>(
-    typeToken<LimitArgs>(), "findings",
+    LimitArgs.serializer(), "findings",
     "Findings of the app's deterministic analysis over all recordings and DTC history (severity critical/warning/info with evidence numbers), plus checks without data and checks that are ok.",
     ctx,
 ) {
@@ -479,7 +487,7 @@ internal class FindingsTool(ctx: ToolContext) : VehicleTool<LimitArgs>(
 }
 
 internal class DtcHistoryTool(ctx: ToolContext) : VehicleTool<LimitArgs>(
-    typeToken<LimitArgs>(), "dtcHistory",
+    LimitArgs.serializer(), "dtcHistory",
     "History of diagnostic trouble codes: live reads in the app and DTC events imported from Car Scanner. Per code: kind (stored/pending), " +
         "number of events, first and last date, title, and (when known) the most likely causes and symptoms from the OBDex database. " +
         "freeze_frame (when the ECU saved one) = conditions at the moment the code was stored: sensor id -> value with unit " +

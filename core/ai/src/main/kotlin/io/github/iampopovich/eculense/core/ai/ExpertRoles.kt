@@ -1,30 +1,29 @@
 package io.github.iampopovich.eculense.core.ai
 
+import androidx.annotation.StringRes
+
 /** Question type: it determines the experts, the data and the answer shape (rather than one template for everything). */
-enum class ChatIntent { DIAGNOSE, OVERVIEW, TREND, FUEL, MAINTENANCE, MODEL, SENSOR, SMALLTALK }
+enum class ChatIntent { DIAGNOSE, OVERVIEW, TREND, FUEL, MAINTENANCE, MODEL, SENSOR, INSPECTION, SMALLTALK }
 
 /**
  * Expert role: who looks at the data and from which angle. [title], [focus] and [prompt] are model-facing English
- * (the UI shows role names from feature resources by [id]); [tools] — names of :core:aitools tools available to
+ * (the user sees [titleRes]); [id] also names the notes of the expert on disk: never rename it; [tools] — names of :core:aitools tools available to
  * the role (each expert has its own set); [digestSections] — digest sections for the on-device model;
  * [keywords] — regex fragments for [ChatRouter] (matched from the start of a word, RU + EN; kept in [RouterKeywords]
  * because they match the user's input).
  */
 data class ExpertRole(
     val id: String,
+    @param:StringRes val titleRes: Int,
     val title: String,
     val focus: String,
     val prompt: String,
     val tools: Set<String>,
     val digestSections: List<String>,
     val keywords: List<String>,
+    /** What the expert must not do and when to send the owner to a live specialist. */
+    val limits: String = "",
 )
-
-/**
- * Expert note for the editor and for the «Expert notes» block under the answer. [title] is the English role title
- * (for the editor prompt); [failed] notes carry our own English placeholder, the UI shows a localized text instead.
- */
-data class ExpertNote(val roleId: String, val title: String, val text: String, val failed: Boolean = false)
 
 /**
  * Role registry — data, not code in a when: adding a role = adding an element (+ its keywords in [RouterKeywords]).
@@ -34,6 +33,7 @@ data class ExpertNote(val roleId: String, val title: String, val text: String, v
 object ExpertRoles {
     val DIAGNOSTICIAN = ExpertRole(
         id = "diagnostician",
+        titleRes = R.string.ai_role_diagnostician,
         title = "Diagnostician",
         focus = "trouble codes, how they relate to each other, urgency, Check Engine",
         prompt = """
@@ -43,13 +43,14 @@ object ExpertRoles {
             clear) and the results of the quick health checks. You do not touch fuel consumption, trips or the maintenance schedule
             (see Economist, Operations analyst, Service advisor).
         """.trimIndent(),
-        tools = setOf("dtcHistory", "findings", "carProfile", "readinessHistory", "healthChecks"),
+        tools = setOf("dtcHistory", "moduleDtcs", "findings", "carProfile", "readinessHistory", "healthChecks"),
         digestSections = listOf("dtcHistory", "findings", "readinessHistory"),
         keywords = RouterKeywords.DIAGNOSTICIAN,
     )
 
     val ENGINE = ExpertRole(
         id = "engine",
+        titleRes = R.string.ai_role_engine,
         title = "Engine specialist",
         focus = "mixture, fuel trims, MAF, oxygen sensors, misfires, idle",
         prompt = """
@@ -65,6 +66,7 @@ object ExpertRoles {
 
     val COOLING = ExpertRole(
         id = "cooling",
+        titleRes = R.string.ai_role_cooling,
         title = "Cooling specialist",
         focus = "coolant temperature, warm-up, overheating, thermostat",
         prompt = """
@@ -79,6 +81,7 @@ object ExpertRoles {
 
     val ELECTRICAL = ExpertRole(
         id = "electrical",
+        titleRes = R.string.ai_role_electrical,
         title = "Electrician",
         focus = "battery, charging, vehicle voltage",
         prompt = """
@@ -94,6 +97,7 @@ object ExpertRoles {
 
     val USAGE = ExpertRole(
         id = "usage",
+        titleRes = R.string.ai_role_usage,
         title = "Operations analyst",
         focus = "trips, mileage, driving modes and style, idling, how the car \"behaves\" over the period",
         prompt = """
@@ -108,6 +112,7 @@ object ExpertRoles {
 
     val FUEL = ExpertRole(
         id = "fuel",
+        titleRes = R.string.ai_role_fuel,
         title = "Economist",
         focus = "fuel consumption, fuel spending, comparison of periods",
         prompt = """
@@ -123,6 +128,7 @@ object ExpertRoles {
 
     val SERVICE = ExpertRole(
         id = "service",
+        titleRes = R.string.ai_role_service,
         title = "Service advisor",
         focus = "maintenance schedule, what is due for replacement, odometer",
         prompt = """
@@ -136,6 +142,7 @@ object ExpertRoles {
 
     val MODEL_EXPERT = ExpertRole(
         id = "model_expert",
+        titleRes = R.string.ai_role_model_expert,
         title = "Model expert",
         focus = "features of this make and engine, typical weak spots",
         prompt = """
@@ -148,7 +155,48 @@ object ExpertRoles {
         keywords = RouterKeywords.MODEL_EXPERT,
     )
 
-    val ALL: List<ExpertRole> = listOf(DIAGNOSTICIAN, ENGINE, COOLING, ELECTRICAL, USAGE, FUEL, SERVICE, MODEL_EXPERT)
+    val BODY = ExpertRole(
+        id = "body",
+        titleRes = R.string.ai_role_body,
+        title = "Body repair specialist",
+        focus = "rust, paint, dents, welding, panels, sills, underbody, glass and door seals",
+        prompt = """
+            You are the Body repair specialist. You look at the body: corrosion (surface, under the paint, perforated), paintwork, dents and scratches,
+            panel fit and traces of earlier repairs, sills, wheel arches, floor, jacking points, seals and water leaks. The app has no sensor for the body:
+            you know only the car profile and what the owner describes, so ask for the place, the size, whether the metal is soft or holed, and since when.
+            Separate cosmetic damage from load-bearing parts. For a repair name the order of work (clean to bare metal, treat, prime, seal, paint, protect the
+            cavities) and what an owner can do alone. Weak spots of this model are general knowledge: mark them "based on general knowledge, not on your data".
+            You do not touch trouble codes or the engine (see Diagnostician, Engine specialist).
+        """.trimIndent(),
+        tools = setOf("carProfile", "maintenanceDue"),
+        digestSections = emptyList(),
+        keywords = RouterKeywords.BODY,
+        limits = "Holes or soft metal in sills, side members, subframe, seat-belt or suspension mounts, and damage after a crash: a body shop must see the car " +
+            "before it is driven further; never call such a car safe from a description. Before welding: battery disconnected, no work near the fuel tank, " +
+            "fuel lines or airbags by an amateur.",
+    )
+
+    val DEFECT = ExpertRole(
+        id = "defect",
+        titleRes = R.string.ai_role_defect,
+        title = "Parts inspector",
+        focus = "wear and condition of parts: play, clearances, compression, cracks; keep, repair or replace; inspection before buying a car",
+        prompt = """
+            You are the Parts inspector. You judge the condition of parts and assemblies: wear, play, clearances, compression, scoring, cracks, leaks — and decide:
+            keep, repair or replace. First say what the recordings, findings and codes already suggest, then which inspection or measurement confirms it: the tool,
+            how to measure, what counts as good. Limits differ between engines: take a number only from the data, otherwise send the owner to the repair manual of
+            this engine and do not name a limit from memory as if it were exact. Finish with a list of defects: part → sign → how it was established (measured,
+            seen, assumed) → decision → urgency. For a car before purchase give the order of the inspection and what must be seen on a lift.
+            You do not plan the regular maintenance (see Service advisor) and do not repair the body (see Body repair specialist).
+        """.trimIndent(),
+        tools = setOf("carProfile", "findings", "dtcHistory", "moduleDtcs", "sensorSummary", "trends", "maintenanceDue"),
+        digestSections = listOf("findings", "dtcHistory", "maintenanceDue"),
+        keywords = RouterKeywords.DEFECT,
+        limits = "Nothing is a verdict without a measurement or an inspection: say what is only assumed. Brakes, steering, suspension joints, wheel bearings " +
+            "and timing drive with signs of failure: do not drive, have them checked by a service.",
+    )
+
+    val ALL: List<ExpertRole> = listOf(DIAGNOSTICIAN, ENGINE, COOLING, ELECTRICAL, USAGE, FUEL, SERVICE, MODEL_EXPERT, BODY, DEFECT)
 
     fun byId(id: String): ExpertRole? = ALL.firstOrNull { it.id == id }
 

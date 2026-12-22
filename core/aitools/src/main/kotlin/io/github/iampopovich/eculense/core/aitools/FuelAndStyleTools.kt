@@ -1,8 +1,7 @@
 package io.github.iampopovich.eculense.core.aitools
 
 import io.github.iampopovich.eculense.core.analytics.StyleThresholds
-import ai.koog.agents.core.tools.annotations.LLMDescription
-import ai.koog.serialization.typeToken
+import io.github.iampopovich.aikit.core.AiDescription
 import io.github.iampopovich.eculense.core.analytics.CostSummary
 import io.github.iampopovich.eculense.core.analytics.DrivingStyle
 import io.github.iampopovich.eculense.core.analytics.DrivingStyleRules
@@ -21,19 +20,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.put
 
 @Serializable
-data class DaysArgs(@property:LLMDescription("days back from today, e.g. 30, 180, 365; 0 = all time") val days: Int = 0)
+data class DaysArgs(@AiDescription("days back from today, e.g. 30, 180, 365; 0 = all time") val days: Int = 0)
 
 @Serializable
-data class EngineMapArgs(@property:LLMDescription("session id from listSessions; omit for the latest recording with fuel trims") val sessionId: Long? = null)
+data class EngineMapArgs(@AiDescription("session id from listSessions; omit for the latest recording with fuel trims") val sessionId: Long? = null)
 
 @Serializable
-data class StyleArgs(@property:LLMDescription("how many latest trips with a recording, 1..5") val limit: Int = 5)
+data class StyleArgs(@AiDescription("how many latest trips with a recording, 1..5") val limit: Int = 5)
 
 private const val DAY_MS = 86_400_000L
 
 /** D1 for the Economist: fill-ups, full-to-full consumption, the app estimate check and the range basis. Read-only. */
 internal class FuelLogTool(ctx: ToolContext) : VehicleTool<DaysArgs>(
-    typeToken<DaysArgs>(), NAME,
+    DaysArgs.serializer(), NAME,
     "Fuel log of the active car: fill-ups and money for the period, real consumption from full-to-full intervals (litres between full " +
         "tanks / km), learned consumption, the check of the app's MAF estimate against filled litres (deviation %, whether the correction " +
         "is applied), tank capacity and range on a full tank.",
@@ -94,7 +93,7 @@ internal class FuelLogTool(ctx: ToolContext) : VehicleTool<DaysArgs>(
 
 /** D2 for the Economist: cost of ownership by category, per month/day/km, and the latest expenses. Read-only. */
 internal class ExpensesTool(ctx: ToolContext) : VehicleTool<DaysArgs>(
-    typeToken<DaysArgs>(), NAME,
+    DaysArgs.serializer(), NAME,
     "Expenses and cost of ownership of the active car for the period: total incl. fuel from fill-ups, by category (service, repair, parts, " +
         "insurance, tax, parking, wash, other), per month, per day, per km, and the latest expenses with the maintenance work they paid for.",
     ctx,
@@ -142,7 +141,7 @@ internal class ExpensesTool(ctx: ToolContext) : VehicleTool<DaysArgs>(
 
 /** D5 for the Engine specialist: trims binned by rpm and load for one recording, plus the deterministic hypothesis. */
 internal class EngineMapTool(ctx: ToolContext) : VehicleTool<EngineMapArgs>(
-    typeToken<EngineMapArgs>(), NAME,
+    EngineMapArgs.serializer(), NAME,
     "Engine map of one recording: total fuel trim (STFT+LTFT, %) of warm samples binned by rpm and by engine load, median and sample " +
         "count per bin and bank, idle vs load medians and the app's hypothesis (a pattern to check, not a diagnosis).",
     ctx,
@@ -186,7 +185,7 @@ internal class EngineMapTool(ctx: ToolContext) : VehicleTool<EngineMapArgs>(
 
 /** D6 for the Operations analyst: style score of the latest trips with a recording, or why a trip was not scored. */
 internal class DrivingStyleTool(ctx: ToolContext) : VehicleTool<StyleArgs>(
-    typeToken<StyleArgs>(), NAME,
+    StyleArgs.serializer(), NAME,
     "Driving style of the latest trips with a recording: score 0-100 from harsh accelerations/brakings (speed derivative, no GPS), share " +
         "of high rpm and idling, the biggest deduction; trips with speed sampled slower than once per 2 s are not scored (reason given).",
     ctx,

@@ -1,6 +1,5 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.serialization.typeToken
 import io.github.iampopovich.eculense.core.analytics.MaintenanceDue
 import io.github.iampopovich.eculense.core.analytics.MaintenanceEnglish
 import io.github.iampopovich.eculense.core.analytics.MaintenanceStatus
@@ -13,7 +12,7 @@ import kotlinx.serialization.json.put
  * (last manual entry + trips after it — an estimate). Read-only: does not create the service template.
  */
 internal class MaintenanceDueTool(ctx: ToolContext) : VehicleTool<NoArgs>(
-    typeToken<NoArgs>(), "maintenanceDue",
+    NoArgs.serializer(), "maintenanceDue",
     "Scheduled maintenance of the active car: each work with status (overdue, soon, ok, unknown), interval, last done, km and days left; " +
         "current odometer (last manual entry plus recorded trips since, estimated). Use for questions about service/TO/oil change.",
     ctx,

@@ -1,6 +1,5 @@
 package io.github.iampopovich.eculense.core.aitools
 
-import ai.koog.serialization.typeToken
 import io.github.iampopovich.eculense.core.data.HealthCheckRecord
 import io.github.iampopovich.eculense.core.data.ReadinessReason
 import io.github.iampopovich.eculense.core.obd.ClearedCounters
@@ -45,7 +44,7 @@ private fun JsonObjectBuilder.counters(c: ClearedCounters) {
  * app stores around a clear and from the quick health checks. Only real-car data: simulated links store nothing.
  */
 internal class ReadinessHistoryTool(ctx: ToolContext) : VehicleTool<LimitArgs>(
-    typeToken<LimitArgs>(), NAME,
+    LimitArgs.serializer(), NAME,
     "OBD readiness of the active car: the latest known state (Check Engine lamp, stored emission codes, readiness monitors " +
         "complete and incomplete, whether all monitors are complete) and the counters since codes were last cleared " +
         "(warm-ups, km, hours since clear; km/hours with the lamp on), then older snapshots. origin: health_check = a quick check, " +
@@ -112,7 +111,7 @@ internal suspend fun ToolContext.storedHealthChecks(carId: Long, limit: Int): Li
  * reason). No car name, no VIN, no location.
  */
 internal class HealthChecksTool(ctx: ToolContext) : VehicleTool<LimitArgs>(
-    typeToken<LimitArgs>(), NAME,
+    LimitArgs.serializer(), NAME,
     "Latest quick health checks of the active car, newest first: date, overall verdict and each item " +
         "(stored/pending/permanent codes, check engine, readiness, recent clear, coolant, voltage, fuel trims, O2 sensor, idle) " +
         "with status (ok, attention, fault, not_judged, not_supported), measured value and reason, plus the codes read. " +

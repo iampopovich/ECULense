@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The assistant library is included as a build from the neighbouring directory (settings.gradle.kts).
+      - name: android-ai-kit
+        run: git clone --depth 1 https://github.com/iampopovich/android-ai-kit ../android-ai-kit
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
