@@ -45,4 +45,5 @@
     <string name="aikit_local_link_denied">Hugging Face отказал (%1$d): примите лицензию модели на её странице или проверьте токен.</string>
     <string name="aikit_local_link_not_found">Файл не найден (404): проверьте ссылку.</string>
     <string name="aikit_local_desc_hf">Модель из Hugging Face (%1$s). Не проверена ни Google, ни нами — скачивание на ваш риск.</string>
+    <string name="aikit_err_too_long">Вопрос вместе с данными не помещается в эту модель (токенов: %1$d, лимит: %2$d). Начните новый диалог, отключите данные машины или выберите другую модель.</string>
 </resources>
