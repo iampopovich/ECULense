@@ -1,17 +1,13 @@
 package io.github.iampopovich.eculense.core.ailocal
 
-import ai.koog.prompt.executor.clients.litert.LiteRTClientConfig
-import ai.koog.prompt.executor.clients.litert.LiteRTLLMClient
-import ai.koog.prompt.executor.clients.litert.LiteRTLLMProvider
-import ai.koog.prompt.executor.clients.litert.LiteRTLLModels
-import ai.koog.prompt.executor.llms.MultiLLMPromptExecutor
-import ai.koog.prompt.executor.model.PromptExecutor
-import ai.koog.prompt.dsl.prompt
-import ai.koog.prompt.message.MessagePart
-import ai.koog.prompt.llm.LLMCapability
-import ai.koog.prompt.llm.LLModel
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.SamplerConfig
 import io.github.iampopovich.aikit.core.EngineLimits
 import io.github.iampopovich.aikit.core.LlmChunk
 import io.github.iampopovich.aikit.core.LlmEngine
@@ -24,19 +20,25 @@ import io.github.iampopovich.eculense.core.ai.OnDeviceLlm
 import io.github.iampopovich.eculense.core.ai.OnDeviceRating
 import io.github.iampopovich.eculense.core.ai.OnDeviceSummary
 import java.io.File
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
- * Execution via Koog: `LiteRTLLMClient` (prompt-executor-litert-client 1.3.0-beta, LiteRT-LM 0.11) behind
- * [OnDeviceLlm]; the assistant talks to it like to a cloud provider, only without tools. Verified on
- * Xiaomi 14T Pro: Gemma 4 E2B runs on CPU and GPU. The client (and the engine with gigabytes of weights) lives between questions
- * and is recreated only when the model/backend changes or a cloud provider is selected.
+ * Runs the selected model with LiteRT-LM for the assistant, which talks to it like to a cloud provider, only without
+ * tools. LiteRT-LM is used directly: the Koog client on top of it neither streams nor stops, so after «Stop» the phone
+ * went on computing the whole answer. The engine (gigabytes of weights) lives between questions and is recreated only
+ * when the model or backend changes or a cloud provider is selected.
  */
 class LocalLlmRuntime(
     private val store: LocalModelStore,
@@ -45,9 +47,12 @@ class LocalLlmRuntime(
     /** The app's native library directory, for the NPU backend (vendor dispatchers). */
     private val nativeLibDir: String? = null,
 ) : OnDeviceLlm {
+    /** Held for the whole answer: one question at a time, and the engine is not closed under it. */
     private val lock = Mutex()
-    private var client: LiteRTLLMClient? = null
-    private var executor: PromptExecutor? = null
+    private var engine: Engine? = null
+
+    /** The answer being generated, so that [release] does not wait for its end. */
+    @Volatile private var running: LocalChat? = null
     private var key: Pair<String, BackendKind>? = null
 
     override val summary: Flow<OnDeviceSummary?> = combine(store.active, store.reports, models.models) { active, reports, list ->
@@ -74,59 +79,66 @@ class LocalLlmRuntime(
     private inner class LocalEngine(private val active: ActiveModel, private val model: LocalModel) : LlmEngine {
         override suspend fun provider() = ProviderInfo(PROVIDER_KEY, "On device", "${model.title} (${active.backend.label})", onDevice = true)
 
-        // Gemma 4 via the Koog client does not call tools (measured in 3.10), so vehicle data goes in as a digest (VehicleToolbox.digest).
+        // Gemma 4 on LiteRT-LM 0.11 does not call tools (measured through Koog in 3.10), so vehicle data goes in as a digest (VehicleToolbox.digest).
         override suspend fun limits() = EngineLimits(toolCalls = false, contextTokens = CONTEXT_TOKENS)
 
-        // The Koog LiteRT client does not stream: the whole answer arrives at once.
         override fun stream(request: LlmRequest): Flow<LlmChunk> = flow {
-            val text = try {
-                answer(request)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                throw LlmException(LlmProblem.OnDevice(e.message ?: e::class.simpleName.orEmpty()), cause = e)
-            }
-            if (text.isNotEmpty()) emit(LlmChunk.Text(text))
-        }
-
-        private suspend fun answer(request: LlmRequest): String {
-            val (executor, llm) = load(active, model)
-            val chat = prompt("ecu-chat") {
-                system(request.system)
-                request.turns.forEach { turn ->
-                    when (turn) {
-                        is LlmTurn.User -> user(turn.text)
-                        is LlmTurn.Assistant -> assistant(turn.text)
-                        is LlmTurn.ToolResults -> Unit // never: the model declares no tools
-                    }
+            lock.withLock {
+                val chat = open(request)
+                running = chat
+                try {
+                    emitAll(chat.answer().map { LlmChunk.Text(it) })
+                } finally {
+                    running = null
                 }
             }
-            return executor.execute(chat, llm).parts.filterIsInstance<MessagePart.Text>().joinToString("") { it.text }
+        }.catch { e ->
+            if (e is CancellationException) throw e
+            throw LlmException(LlmProblem.OnDevice(e.message ?: e::class.simpleName.orEmpty()), cause = e)
+        }.flowOn(Dispatchers.IO)
+
+        /** The digest in the system prompt differs from question to question, so every question is a new conversation. */
+        private fun open(request: LlmRequest): LocalChat {
+            // Tool results never come: the model declares no tools.
+            val turns = request.turns.filter { it !is LlmTurn.ToolResults }
+            val question = (turns.lastOrNull() as? LlmTurn.User)?.text ?: error("no question to answer")
+            val conversation = load(active, model).createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(request.system),
+                    initialMessages = turns.dropLast(1).map { turn ->
+                        if (turn is LlmTurn.Assistant) Message.model(turn.text) else Message.user((turn as LlmTurn.User).text)
+                    },
+                    samplerConfig = SamplerConfig(topK = 10, topP = 0.95, temperature = 0.8),
+                    automaticToolCalling = false,
+                ),
+            )
+            return LiteRtChat(conversation, question)
         }
     }
 
-    private suspend fun load(active: ActiveModel, model: LocalModel): Pair<PromptExecutor, LLModel> = lock.withLock {
-        val file = models.file(active.packId) ?: throw IllegalStateException("model file of '${model.title}' was deleted — download it again or pick another model")
-        val llm = LiteRTLLModels.models.firstOrNull { it.id == file.name }
-            ?: LLModel(LiteRTLLMProvider, file.name, listOf(LLMCapability.Tools, LLMCapability.Completion), contextLength = CONTEXT_TOKENS.toLong())
+    /** Call under [lock]. */
+    private fun load(active: ActiveModel, model: LocalModel): Engine {
+        val file = models.file(active.packId) ?: error("model file of '${model.title}' was deleted — download it again or pick another model")
         val wanted = active.packId to active.backend
-        val ready = executor.takeIf { key == wanted }
-        if (ready != null) return@withLock ready to llm
+        engine?.takeIf { key == wanted }?.let { return it }
         closeLocked()
-        val created = LiteRTLLMClient(
-            LiteRTClientConfig(
-                defaultModel = llm,
-                modelsPath = file.parentFile!!.absolutePath,
-                cacheDir = File(cacheDir, "litert").apply { mkdirs() }.absolutePath,
+        val created = Engine(
+            EngineConfig(
+                modelPath = file.absolutePath,
                 backend = backend(active.backend),
+                cacheDir = File(cacheDir, "litert").apply { mkdirs() }.absolutePath,
             ),
         )
-        val loaded = MultiLLMPromptExecutor(created)
-        client = created
-        executor = loaded
+        try {
+            created.initialize()
+        } catch (e: Throwable) {
+            runCatching { created.close() }
+            throw e
+        }
+        engine = created
         key = wanted
-        Log.i(BenchService.TAG, "client for ${file.name} on ${active.backend}")
-        loaded to llm
+        Log.i(BenchService.TAG, "engine for ${file.name} on ${active.backend}")
+        return created
     }
 
     override suspend fun deactivate() {
@@ -134,13 +146,15 @@ class LocalLlmRuntime(
         release()
     }
 
-    /** Release the engine (model/backend change, file deletion, cloud selected). */
-    suspend fun release() = lock.withLock { closeLocked() }
+    /** Release the engine (model/backend change, file deletion, cloud selected); an answer in progress is interrupted. */
+    suspend fun release() = withContext(Dispatchers.IO) {
+        runCatching { running?.cancel() }
+        lock.withLock { closeLocked() }
+    }
 
     private fun closeLocked() {
-        runCatching { client?.close() }
-        client = null
-        executor = null
+        runCatching { engine?.close() }
+        engine = null
         key = null
     }
 
