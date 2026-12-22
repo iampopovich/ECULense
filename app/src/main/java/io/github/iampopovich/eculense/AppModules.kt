@@ -43,8 +43,8 @@ import org.koin.dsl.module
 
 /** Add/remove a feature = add/remove a line here and in settings.gradle.kts. */
 val appModules: List<Module> = listOf(
-    // Version and flavor for «About» and problem reports (C11).
-    module { single { AppBuild(BuildConfig.VERSION_NAME, BuildConfig.FLAVOR) } },
+    // Version for «About» and problem reports (C11).
+    module { single { AppBuild(BuildConfig.VERSION_NAME) } },
     // Current app language (BCP-47) for AI prompts: the answer language follows the in-app language.
     appLanguageModule,
     // Logcat implementation of the injectable AppLogger (R3.1).
@@ -102,6 +102,5 @@ val appModules: List<Module> = listOf(
     aiToolsModule,
     aiSettingsModule,
     aiChatModule,
-    // On-phone model (3.10): «На устройстве» provider, model downloads, speed test — see OnDeviceModules.kt.
     // R-I: demo adapters and replay — debug builds only (DevModules.kt in app/src/debug; empty in app/src/release).
-) + onDeviceModules + devModules
+) + devModules

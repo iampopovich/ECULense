@@ -26,8 +26,6 @@ class PackInstaller(
     private val http: PackHttp = UrlConnectionHttp(),
     private val postProcessors: List<PackPostProcessor> = emptyList(),
     private val githubBase: String = "https://github.com",
-    /** Authorization headers per URL (HF token for gated models); sent only to the original host. */
-    private val auth: List<PackAuth> = emptyList(),
 ) {
     /** Latest version at the source; null — cannot check (no source or no network). */
     suspend fun latestVersion(manifest: PackManifest): String? = withContext(Dispatchers.IO) {
@@ -76,8 +74,6 @@ class PackInstaller(
             }
         }
 
-    private suspend fun headersFor(url: String): Map<String, String> = auth.fold(emptyMap()) { acc, a -> acc + a.headersFor(url) }
-
     /** Writes to `.part`, checks length and sha256, then renames. Returns the size. */
     private suspend fun download(file: PackFile, dest: File, progress: DownloadProgress): Long {
         val part = File(dest.parentFile, dest.name + ".part")
@@ -85,12 +81,12 @@ class PackInstaller(
         var offset = if (part.isFile) part.length() else 0L
         if (file.sizeBytes != null && offset > file.sizeBytes) offset = 0L
         val response = try {
-            http.get(file.url, headersFor(file.url), offset)
+            http.get(file.url, emptyMap(), offset)
         } catch (e: HttpStatusException) {
             // 416: partial file is past the end — start over
             if (e.code == 416 && offset > 0) {
                 offset = 0
-                http.get(file.url, headersFor(file.url), 0)
+                http.get(file.url, emptyMap(), 0)
             } else {
                 throw e
             }
@@ -130,7 +126,7 @@ class PackInstaller(
         }
         file.sizeBytes?.let {
             if (done > it) throw PackIntegrityException("${file.name}: expected $it bytes, got $done")
-            // incomplete: connection dropped — for resumable packs the partial file is kept for the next attempt
+            // incomplete: connection dropped — the partial file is kept for the next attempt
             if (done < it) throw IOException("${file.name}: expected $it bytes, got $done")
         }
         val sha = md.digest().joinToString("") { "%02x".format(it) }

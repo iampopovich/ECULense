@@ -19,7 +19,7 @@ import org.koin.dsl.navigation3.navigation
 val crashLogModule = module {
     single {
         val build = getOrNull<AppBuild>()
-        CrashLog.store(androidContext(), build?.versionName ?: "?", build?.flavor ?: "?")
+        CrashLog.store(androidContext(), build?.versionName ?: "?")
     }
     viewModel { CrashLogViewModel(get()) }
     navigation<CrashLogDestination> { CrashLogRoute() }

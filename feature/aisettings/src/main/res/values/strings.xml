@@ -2,17 +2,6 @@
 <resources>
     <string name="aisettings_hub_title">AI assistant</string>
     <string name="aisettings_hub_subtitle">Provider, address, key, model</string>
-    <string name="aisettings_current_on_device">Current: on device · %1$s</string>
-    <string name="aisettings_on_device_note">Works offline, car data stays on the phone. Slower and less accurate than cloud models.</string>
-    <string name="aisettings_dont_use">Stop using the on-device model</string>
-    <string name="aisettings_on_device">On device</string>
-    <string name="aisettings_on_device_desc">Model on the phone, no internet: device check, download and speed test</string>
-    <string name="aisettings_on_device_other_build">On-device models are available in the “Local” build</string>
-    <string name="aisettings_tokens_per_second">%1$s tok/s</string>
-    <string name="aisettings_rating_comfort">Comfortable</string>
-    <string name="aisettings_rating_slow">Slow</string>
-    <string name="aisettings_rating_unsuitable">Unsuitable</string>
-    <string name="aisettings_dont_use_hint">Questions go to the connected provider again; the downloaded file stays</string>
     <string name="aisettings_memory_hint">Notes the assistant keeps about you and your car</string>
     <string name="aisettings_skills_hint">Ways of solving tasks it found with you</string>
     <string name="aisettings_artifacts_hint">Plans, checklists and defect lists from the chat</string>

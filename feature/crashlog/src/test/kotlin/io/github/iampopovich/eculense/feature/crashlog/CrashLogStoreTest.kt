@@ -10,16 +10,16 @@ import org.junit.rules.TemporaryFolder
 class CrashLogStoreTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private val header = CrashHeader(appVersion = "0.1.0-debug", flavor = "local", androidRelease = "16", sdkInt = 36, device = "Test Phone")
+    private val header = CrashHeader(appVersion = "0.1.0-debug", androidRelease = "16", sdkInt = 36, device = "Test Phone")
     private var now = 1_800_000_000_000L
 
     private fun store(keep: Int = CrashLogStore.KEEP) = CrashLogStore(tmp.root.resolve("crashes"), { header }, { now }, keep)
 
     @Test
-    fun `a report holds the version, flavor, OS, device, thread and the stack trace`() {
+    fun `a report holds the version, OS, device, thread and the stack trace`() {
         val file = store().write(Thread("obd-poller"), IllegalStateException("adapter went away"))
         val text = file.readText()
-        assertTrue(text, text.startsWith("ECULense 0.1.0-debug (local)\n"))
+        assertTrue(text, text.startsWith("ECULense 0.1.0-debug\n"))
         assertTrue(text, "Android 16 (API 36)" in text)
         assertTrue(text, "Device: Test Phone" in text)
         assertTrue(text, "Thread: obd-poller" in text)

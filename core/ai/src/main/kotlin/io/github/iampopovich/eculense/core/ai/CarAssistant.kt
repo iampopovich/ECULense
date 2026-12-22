@@ -53,7 +53,10 @@ internal fun createAiKit(context: Context, language: AppLanguage, dao: ChatMessa
     context,
     AiKitConfig(
         // Names of files and keys that older versions wrote: never rename.
-        storage = AiStorage(settingsDataStore = "llm_settings", chatPrefsDataStore = "ai_chat", keystoreAlias = "eculense_llm_keys"),
+        storage = AiStorage(
+            settingsDataStore = "llm_settings", chatPrefsDataStore = "ai_chat",
+            keystoreAlias = "eculense_llm_keys", localDataStore = "ailocal", modelsDirectory = "packs",
+        ),
         languageTag = language::tag,
         stores = AiStores(
             history = RoomChatHistory(dao),
@@ -63,8 +66,8 @@ internal fun createAiKit(context: Context, language: AppLanguage, dao: ChatMessa
     ),
 )
 
-internal fun createAgent(context: Context, kit: AiKit, language: AppLanguage, toolbox: VehicleToolbox?, onDevice: OnDeviceLlm?, scope: CoroutineScope): Agent {
-    val engine = SwitchingEngine(kit.engine, onDevice)
+internal fun createAgent(context: Context, kit: AiKit, language: AppLanguage, toolbox: VehicleToolbox?, scope: CoroutineScope): Agent {
+    val engine = kit.engine
     return kit.agent(
         pack = {
             val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(language.tag())) }
@@ -78,7 +81,6 @@ internal fun createAgent(context: Context, kit: AiKit, language: AppLanguage, to
                 if (engine.limits().toolCalls || route.digestSections.isEmpty()) null else toolbox?.digest(route.digestSections, route.periodDays)
             },
         ),
-        engine = engine,
         route = { carRoute(it, engine.limits(), toolbox != null) },
     )
 }

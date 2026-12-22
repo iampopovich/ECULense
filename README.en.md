@@ -72,7 +72,7 @@ Plug in an inexpensive ELM327 adapter, watch live data, read and clear trouble c
 - Questions go to experts (diagnostician, engine, electrical, body repair, parts inspector, usage analyst, fuel economist, service and more): each looks at its own data, and their views become one answer to the question you asked. Under the answer you see who worked on it and what they said.
 - The assistant learns as you use it: it keeps notes about the car and its owner, writes down solutions that worked and saves plans and defect lists. All of it stays on the phone and can be viewed and deleted in the assistant settings. The on-device model answers in a single call "in all the needed roles at once" — several calls in a row are too slow on a phone.
 - Any provider from the [Koog](https://github.com/JetBrains/koog) presets (OpenRouter, OpenAI, Anthropic, Google, DeepSeek, Mistral, Ollama) or your own OpenAI-compatible server.
-- A model running on the phone itself (the "Local" build). Before downloading, the app estimates whether your device can handle it; after downloading, it runs a benchmark and shows the real speed.
+- A model running on the phone itself, without internet or a key. You choose in the assistant settings who answers: the cloud or the phone. Before downloading, the app estimates whether your device can handle it; after downloading, it runs a benchmark and shows the real speed.
 
 **Moving from Car Scanner**
 - Import of a full `.cbz` backup: recordings, trips and statistics, trouble-code events, the car profile. Re-importing adds only what's new, so you can use both apps side by side for a while.
@@ -98,12 +98,7 @@ Plug in an inexpensive ELM327 adapter, watch live data, read and clear trouble c
 
 ## Installation
 
-Ready-made APKs are on the [Releases](../../releases) page; per-commit builds are the `apk-release` artifact on the [Actions](../../actions) tab. There are two builds of the same app:
-
-| Build | Size | For whom |
-|---|---|---|
-| **Cloud** (`cloud`) | ≈ 10 MB | AI through a cloud provider or your own server |
-| **Local** (`local`) | ≈ 35 MB | the same plus models running on the phone (LiteRT runtime) |
+Ready-made APKs are on the [Releases](../../releases) page; per-commit builds are the `apk-release` artifact on the [Actions](../../actions) tab.
 
 Requires Android 8.0 or newer and an ELM327 v1.5+ adapter. Cheap clones labelled "v2.1" are often unreliable.
 
@@ -113,13 +108,13 @@ Requires Android 8.0 or newer and an ELM327 v1.5+ adapter. Cheap clones labelled
 
 ### Building
 
-You need JDK 17+ (CI uses 21) and the Android SDK. The AI assistant library must sit next to this repository: `git clone https://github.com/iampopovich/android-ai-kit ../android-ai-kit` (for another path set `aikit.dir` in `local.properties`).
+You need JDK 17+ (Gradle downloads Java 25 for the build itself) and the Android SDK. The AI assistant library must sit next to this repository: `git clone https://github.com/iampopovich/android-ai-kit ../android-ai-kit` (for another path set `aikit.dir` in `local.properties`).
 
 ```bash
-./gradlew build                          # everything: both flavors, unit tests, lint
-./gradlew :app:installLocalDebug         # install on a connected phone
+./gradlew build                          # everything: unit tests, lint, APK
+./gradlew :app:installDebug              # install on a connected phone
 ./gradlew :core:obd:test                 # protocol tests, no phone or emulator needed
-./gradlew :app:assembleCloudRelease :app:assembleLocalRelease
+./gradlew :app:assembleRelease
 ```
 
 Debug builds install next to the regular app as a separate app `io.github.iampopovich.eculense.debug` ("ECULense Debug") with their own data, so tests and demo mode never touch the main install. Move data between them with an `.eculense` backup.
@@ -139,7 +134,7 @@ The architecture rests on three rules:
 3. **Code computes, the model explains.** Analysis (`:core:analytics`) is deterministic and tested. The AI sees data only through read-only tools (`:core:aitools`) and doesn't invent numbers.
 
 ```
-app                       navigation root, cloud / local flavors
+app                       navigation root
 core/
   obd                     ELM327 / OBD-II protocol (pure JVM)
   bluetooth, ble, wifi, usb  transports (wifi: socket on the adapter network)
@@ -151,7 +146,6 @@ core/
   datapacks               on-demand reference data downloads
   vehicledb, dtcdb, obdb  reference data: vehicles, trouble codes, extended PIDs
   ai, aitools             the assistant's experts and rules (on android-ai-kit), tools exposing the car's data
-  ailocal                 on-device models (local build only)
   analyticstext, obdtext  localized texts for findings, OBD errors and PID names
   background              background analysis and notifications
   sensors                 phone accelerometer during recordings (threshold calibration)
@@ -175,7 +169,7 @@ You shouldn't need to import other features' classes. If you do, `core` is missi
 
 ### Working without a car
 
-In a debug build (`installLocalDebug`/`installCloudDebug`) the bottom of the adapter list has a collapsed "For development" section: "Demo mode" (an ELM327 emulator with CAN, 23 PIDs and a few trouble codes), "flaky clone", "engine stops", the PC emulator and log replay. Release builds contain neither `:core:demo` nor these entries. For the Car Scanner import, tests have `BrcWriter`, which builds synthetic `.brc` and `.cbz` files. Real backups are never committed: they contain GPS tracks.
+In a debug build (`installDebug`) the bottom of the adapter list has a collapsed "For development" section: "Demo mode" (an ELM327 emulator with CAN, 23 PIDs and a few trouble codes), "flaky clone", "engine stops", the PC emulator and log replay. Release builds contain neither `:core:demo` nor these entries. For the Car Scanner import, tests have `BrcWriter`, which builds synthetic `.brc` and `.cbz` files. Real backups are never committed: they contain GPS tracks.
 
 ### Data and licences
 

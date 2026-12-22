@@ -47,8 +47,6 @@ interface FullScreenDestination
 @Serializable data object AboutDestination : NavKey
 @Serializable data object SignalsetDestination : NavKey
 @Serializable data object MaintenanceDestination : NavKey
-/** 3.10: on-device model (module :core:ailocal; the AI wizard shows the item only if there is a RouteHandler). */
-@Serializable data object LocalModelDestination : NavKey
 /** 1.27: «Импорт и резервные копии» (:feature:backup); «Записи»/«Статистика» link here if there is a RouteHandler. */
 @Serializable data object BackupDestination : NavKey
 /** P7: local crash log (:feature:crashlog), an item of the Settings hub. */

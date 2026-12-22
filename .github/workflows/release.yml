@@ -1,12 +1,12 @@
 name: release
-# A tag like 0.1.0 (or v0.1.0) → two signed APKs (cloud, local) + SHA256SUMS → a GitHub release draft
+# A tag like 0.1.0 (or v0.1.0) → a signed APK + SHA256SUMS → a GitHub release draft
 # with notes from CHANGELOG.md. Publishing the draft is manual, on the Releases page.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   ECU_KEYSTORE_BASE64   — base64 of the .jks with the release key
 #   ECU_KEYSTORE_PASSWORD, ECU_KEY_ALIAS, ECU_KEY_PASSWORD
-# Without the secrets, APKs are signed with the runner's random debug key and get the -debugkey suffix:
-# they can be installed, but a build with the real key cannot be installed over them as an update.
+# Without the secrets, the APK is signed with the runner's random debug key and gets the -debugkey suffix:
+# it can be installed, but a build with the real key cannot be installed over them as an update.
 # Re-running for an existing tag: Actions → release → Run workflow (tag). Delete the old draft
 # first — GitHub does not find drafts by tag, and a second one will appear next to it.
 on:
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Release key
@@ -68,21 +68,15 @@ jobs:
       - name: Protocol tests
         run: ./gradlew :core:obd:test --stacktrace
 
-      - name: Build APKs
+      - name: Build APK
         env:
           ECU_KEYSTORE_PASSWORD: ${{ secrets.ECU_KEYSTORE_PASSWORD }}
           ECU_KEY_ALIAS: ${{ secrets.ECU_KEY_ALIAS }}
           ECU_KEY_PASSWORD: ${{ secrets.ECU_KEY_PASSWORD }}
         run: >
-          ./gradlew :app:assembleCloudRelease :app:assembleLocalRelease --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
           -Pecu.versionName=${{ steps.v.outputs.version }}
           -Pecu.versionCode=${{ steps.v.outputs.code }}
-
-      - name: Cloud build has no LiteRT
-        run: |
-          if ./gradlew -q :app:dependencies --configuration cloudReleaseRuntimeClasspath | grep -i litert; then
-            echo "cloud release pulls LiteRT" >&2; exit 1
-          fi
 
       - name: Collect artifacts
         env:
@@ -90,8 +84,7 @@ jobs:
           SUFFIX: ${{ steps.key.outputs.suffix }}
         run: |
           mkdir dist
-          cp app/build/outputs/apk/cloud/release/app-cloud-release.apk "dist/ECULense-$VERSION-cloud$SUFFIX.apk"
-          cp app/build/outputs/apk/local/release/app-local-release.apk "dist/ECULense-$VERSION-local$SUFFIX.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/ECULense-$VERSION$SUFFIX.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS)
           cat dist/SHA256SUMS
 
@@ -109,12 +102,11 @@ jobs:
           {
             echo
             echo "### Файлы"
-            echo "- \`ECULense-$VERSION-cloud$SUFFIX.apk\` — облачные ИИ-провайдеры (≈ 10 МБ)"
-            echo "- \`ECULense-$VERSION-local$SUFFIX.apk\` — плюс модели на телефоне (≈ 35 МБ)"
+            echo "- \`ECULense-$VERSION$SUFFIX.apk\` — приложение"
             echo "- \`SHA256SUMS\` — контрольные суммы"
             if [ -n "$SUFFIX" ]; then
               echo
-              echo "> Внимание: эти APK подписаны временным ключом, следующие версии не установятся поверх них без удаления приложения."
+              echo "> Внимание: этот APK подписан временным ключом, следующие версии не установятся поверх него без удаления приложения."
             fi
           } >> notes.md
 

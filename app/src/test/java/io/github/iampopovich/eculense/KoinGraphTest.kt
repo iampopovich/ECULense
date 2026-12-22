@@ -20,7 +20,7 @@ import org.koin.test.verify.verify
  */
 @OptIn(KoinExperimentalAPI::class)
 class KoinGraphTest {
-    private val aiModules = listOf(aiModule, aiToolsModule, aiSettingsModule, aiChatModule) + onDeviceModules
+    private val aiModules = listOf(aiModule, aiToolsModule, aiSettingsModule, aiChatModule)
 
     @Test
     fun `full module graph verifies`() {

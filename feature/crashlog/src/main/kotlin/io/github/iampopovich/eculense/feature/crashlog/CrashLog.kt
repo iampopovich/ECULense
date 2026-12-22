@@ -7,11 +7,10 @@ import java.io.File
 
 /** Installs the local crash log; called first thing in Application.onCreate (every process). */
 object CrashLog {
-    fun store(context: Context, appVersion: String, flavor: String): CrashLogStore =
+    fun store(context: Context, appVersion: String): CrashLogStore =
         CrashLogStore(File(context.filesDir, CrashLogStore.DIR), header = {
             CrashHeader(
                 appVersion = appVersion,
-                flavor = flavor,
                 androidRelease = Build.VERSION.RELEASE ?: "?",
                 sdkInt = Build.VERSION.SDK_INT,
                 device = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" "),
@@ -22,8 +21,8 @@ object CrashLog {
      * The report is written before the previous handler runs (system dialog, process kill), so it is on disk even when
      * the process dies right after. A failure while writing never hides the original crash.
      */
-    fun install(context: Context, appVersion: String, flavor: String) {
-        val store = store(context.applicationContext, appVersion, flavor)
+    fun install(context: Context, appVersion: String) {
+        val store = store(context.applicationContext, appVersion)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { store.write(thread, error) }

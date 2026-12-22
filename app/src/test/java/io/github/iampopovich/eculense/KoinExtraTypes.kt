@@ -45,6 +45,7 @@ object KoinExtraTypes {
         io.github.iampopovich.aikit.agent.SkillLibrary::class,
         io.github.iampopovich.aikit.agent.ArtifactLibrary::class,
         io.github.iampopovich.aikit.agent.LearningOptions::class,
+        io.github.iampopovich.aikit.local.LocalAi::class,
         Class.forName("io.github.iampopovich.aikit.core.TextFile").kotlin,
     ) + listOfNotNull(
         // R-F: the MQTT client is built inside the bridge definition; by name so the test compiles without :core:mqtt.

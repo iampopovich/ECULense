@@ -10,7 +10,6 @@ import java.util.Locale
 /** Technical facts written above the stack trace. Never user data (no VIN, GPS, keys, car names). */
 data class CrashHeader(
     val appVersion: String,
-    val flavor: String,
     val androidRelease: String,
     val sdkInt: Int,
     val device: String,
@@ -68,7 +67,7 @@ class CrashLogStore(
         fun format(header: CrashHeader, threadName: String, error: Throwable, atMs: Long): String {
             val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
             return buildString {
-                appendLine("ECULense ${header.appVersion} (${header.flavor})")
+                appendLine("ECULense ${header.appVersion}")
                 appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date(atMs))}")
                 appendLine("Android ${header.androidRelease} (API ${header.sdkInt})")
                 appendLine("Device: ${header.device}")

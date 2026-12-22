@@ -11,7 +11,6 @@ internal enum class ReportKind { PROBLEM, IDEA }
  */
 internal data class ReportFacts(
     val appVersion: String,
-    val flavor: String?,
     val androidRelease: String,
     val sdkInt: Int,
     val deviceModel: String,
@@ -39,7 +38,7 @@ internal object ProblemReport {
         }
         val car = listOfNotNull(f.carMake, f.carModel, f.carYear?.toString()).joinToString(" ").ifBlank { "not set" }
         val facts = listOf(
-            "App: ${f.appVersion}" + (f.flavor?.let { " ($it)" } ?: ""),
+            "App: ${f.appVersion}",
             "Android: ${f.androidRelease} (API ${f.sdkInt})",
             "Device: ${f.deviceModel}",
             "Car: $car",

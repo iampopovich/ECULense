@@ -2,17 +2,6 @@
 <resources>
     <string name="aisettings_hub_title">ИИ-помощник</string>
     <string name="aisettings_hub_subtitle">Провайдер, адрес, ключ, модель</string>
-    <string name="aisettings_current_on_device">Сейчас: на устройстве · %1$s</string>
-    <string name="aisettings_on_device_note">Без интернета, данные машины не покидают телефон. Отвечает медленнее и ошибается чаще облачных моделей.</string>
-    <string name="aisettings_dont_use">Не использовать модель на телефоне</string>
-    <string name="aisettings_on_device">На устройстве</string>
-    <string name="aisettings_on_device_desc">Модель на телефоне, без интернета: проверка телефона, скачивание и тест скорости</string>
-    <string name="aisettings_on_device_other_build">Локальные модели доступны в сборке «Локально»</string>
-    <string name="aisettings_tokens_per_second">%1$s ток/с</string>
-    <string name="aisettings_rating_comfort">Комфортно</string>
-    <string name="aisettings_rating_slow">Медленно</string>
-    <string name="aisettings_rating_unsuitable">Не подходит</string>
-    <string name="aisettings_dont_use_hint">Вопросы снова пойдут подключённому провайдеру, скачанный файл останется</string>
     <string name="aisettings_memory_hint">Заметки помощника о вас и вашей машине</string>
     <string name="aisettings_skills_hint">Способы решать задачи, найденные вместе с вами</string>
     <string name="aisettings_artifacts_hint">Планы, чек-листы и списки дефектов из чата</string>

@@ -6,7 +6,6 @@ import android.content.Context
 import io.github.iampopovich.eculense.core.navigation.DeepLinkIntents
 import io.github.iampopovich.eculense.core.navigation.DeepLinks
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.os.Build
 import android.net.ConnectivityManager
 import android.util.Log
@@ -16,11 +15,9 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -56,9 +53,7 @@ data class PackState(
  * can be tested without WorkManager.
  */
 interface DataPackService {
-    /** Reference data ([PackGroup.REFERENCE]). */
     fun observe(): Flow<List<PackState>>
-    fun observe(group: PackGroup): Flow<List<PackState>> = observe()
     fun download(id: String, version: String? = null)
     fun cancel(id: String)
     fun delete(id: String)
@@ -69,19 +64,16 @@ interface DataPackService {
 /**
  * On-demand data packs: download via WorkManager (survives leaving the screen), atomic version install,
  * deletion, weekly update check on unmetered networks only. Confirmation on mobile data happens on the screen
- * ([isMeteredNetwork] before calling [download]). [sources] — catalogs that change at runtime (AI models from :core:ailocal).
+ * ([isMeteredNetwork] before calling [download]).
  */
 class DataPacks(
     private val context: Context,
     val store: PackStore,
     val installer: PackInstaller,
-    private val base: List<PackManifest> = PackCatalog.all,
-    private val sources: List<PackSource> = emptyList(),
+    val catalog: List<PackManifest> = PackCatalog.all,
 ) : DataPackService {
     private val changes = MutableStateFlow(0)
     private val work get() = WorkManager.getInstance(context)
-
-    val catalog: List<PackManifest> get() = base + sources.flatMap { it.manifests() }
 
     fun manifest(id: String): PackManifest? = catalog.firstOrNull { it.id == id }
 
@@ -92,11 +84,9 @@ class DataPacks(
     /** Any pack change (install, delete) — readers reopen their files. */
     val revisions: Flow<Int> get() = changes
 
-    override fun observe(): Flow<List<PackState>> = observe(PackGroup.REFERENCE)
-
-    override fun observe(group: PackGroup): Flow<List<PackState>> =
+    override fun observe(): Flow<List<PackState>> =
         combine(changes, work.getWorkInfosByTagFlow(TAG)) { _, infos ->
-            catalog.filter { it.group == group }.map { m -> state(m, infos.filter { "$TAG:${m.id}" in it.tags }) }
+            catalog.map { m -> state(m, infos.filter { "$TAG:${m.id}" in it.tags }) }
         }
 
     fun observe(id: String): Flow<PackState?> =
@@ -121,9 +111,8 @@ class DataPacks(
 
     /** version = null — the pinned version (or, for «Update», the one found by the check). */
     override fun download(id: String, version: String?) {
-        val resumable = manifest(id)?.resumable == true
         // The download resumes from .part, so replacing a pending/running one loses nothing.
-        work.enqueueUniqueWork("$TAG:$id", ExistingWorkPolicy.REPLACE, downloadRequest(id, version, resumable))
+        work.enqueueUniqueWork("$TAG:$id", ExistingWorkPolicy.REPLACE, downloadRequest(id, version))
         UnfinishedDownloadNotice.clear(context, id)
     }
 
@@ -172,18 +161,13 @@ class DataPacks(
 
     companion object {
         /**
-         * Multi-gigabyte packs (models) use an expedited task: it starts immediately while the user is still in the app
-         * (they just tapped «Download») and manages to become a foreground service — Android 12+/16 forbids starting
-         * a foreground service from the background (`mAllowStartForeground false`). If there is no expedited quota — a regular
-         * task; without a foreground service the system may stop it after ~10 minutes.
          * An interrupted or failed download is never redone automatically (Alex, D3): the partial file stays, a notification
          * says the download is not finished, and the user taps «Resume» himself.
          */
-        internal fun downloadRequest(id: String, version: String?, resumable: Boolean): OneTimeWorkRequest =
+        internal fun downloadRequest(id: String, version: String?): OneTimeWorkRequest =
             OneTimeWorkRequestBuilder<PackDownloadWorker>()
                 .setInputData(workDataOf(KEY_ID to id, KEY_VERSION to version))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .apply { if (resumable) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
                 .addTag(TAG)
                 .addTag("$TAG:$id")
                 .build()
@@ -216,22 +200,14 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         var lastPct = -2
         var lastDone = 0L
         return try {
-            // Multi-gigabyte file: foreground task (WorkManager gives a regular one 10 minutes) with a progress notification.
-            // Allowed while the app is on screen (started by a tap — expedited); Android 12+ won't let a retry from the
-            // background into the foreground — then we download as a regular task in chunks until the system stops it, and resume.
-            if (manifest.resumable) runCatching { setForeground(foregroundInfo(titleOf(manifest), -1)) }
-                .onSuccess { Log.i(DataPacks.LOG, "pack $id: foreground download (attempt $runAttemptCount)") }
-                .onFailure { Log.w(DataPacks.LOG, "foreground not allowed, continuing in background: ${it.message}") }
             setProgress(workDataOf(DataPacks.KEY_PROGRESS to -1))
             val installed = packs.installer.install(manifest, inputData.getString(DataPacks.KEY_VERSION)) { done, total ->
                 val pct = total?.takeIf { it > 0 }?.let { (done * 100 / it).toInt().coerceIn(0, 100) } ?: -1
                 // bytes — for «1.2 of 2.6 GB»; at most once per 4 MB so as not to hammer the WorkManager database
                 if (pct != lastPct || done - lastDone >= 4L shl 20) {
-                    val pctChanged = pct != lastPct
                     lastPct = pct
                     lastDone = done
                     setProgressAsync(workDataOf(DataPacks.KEY_PROGRESS to pct, DataPacks.KEY_DONE to done))
-                    if (manifest.resumable && pctChanged) runCatching { setForegroundAsync(foregroundInfo(titleOf(manifest), pct)) }
                 }
             }
             Log.i(DataPacks.LOG, "pack $id ${installed.version} installed: ${installed.sizeBytes} bytes in ${System.currentTimeMillis() - started} ms")
@@ -247,29 +223,7 @@ class PackDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         }
     }
 
-    /** Before Android 12 an expedited task runs as a foreground service — WorkManager asks for the notification here. */
-    override suspend fun getForegroundInfo(): ForegroundInfo =
-        foregroundInfo(inputData.getString(DataPacks.KEY_ID)?.let { packs.manifest(it) }?.let { titleOf(it) } ?: applicationContext.getString(R.string.pack_notif_fallback_title), -1)
-
     private fun titleOf(m: PackManifest): String = if (m.titleRes != 0) applicationContext.getString(m.titleRes) else m.title
-
-    private fun foregroundInfo(title: String, pct: Int): ForegroundInfo {
-        UnfinishedDownloadNotice.ensureChannel(applicationContext)
-        val notification = NotificationCompat.Builder(applicationContext, UnfinishedDownloadNotice.CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(applicationContext.getString(R.string.pack_notif_title, title))
-            .setContentText(if (pct >= 0) "$pct %" else applicationContext.getString(R.string.pack_notif_preparing))
-            .setProgress(100, pct.coerceAtLeast(0), pct < 0)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else ForegroundInfo(NOTIFICATION_ID, notification)
-    }
-
-    private companion object {
-        const val NOTIFICATION_ID = 4201
-    }
 }
 
 /**

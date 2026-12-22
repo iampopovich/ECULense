@@ -75,7 +75,7 @@ internal fun AboutRoute() {
     val state = controller?.state?.collectAsState()?.value ?: ConnectionState.Disconnected
     AboutScreen(version) {
         ReportFacts(
-            appVersion = version ?: "?", flavor = build?.flavor,
+            appVersion = version ?: "?",
             androidRelease = Build.VERSION.RELEASE ?: "?", sdkInt = Build.VERSION.SDK_INT,
             deviceModel = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" "),
             carMake = car?.brand, carModel = car?.model, carYear = car?.year,

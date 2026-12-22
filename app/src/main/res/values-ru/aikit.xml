@@ -31,4 +31,18 @@
     <string name="aikit_memory_about_you">О вас</string>
     <string name="aikit_on_device_note">Модель работает на телефоне: интернет не нужен, но отвечает медленнее и ошибается чаще облачных. Перепроверяйте её советы.</string>
     <string name="aikit_memory_clear_text">Будут удалены все заметки и их история. Ваши собственные записи останутся.</string>
+    <string name="aikit_local_provider_text">Вопросы и данные машины остаются на телефоне. Отвечает медленнее и ошибается чаще облачных моделей. Скачайте модель под этот телефон, тест скорости покажет, как она работает.</string>
+    <string name="aikit_local_notif_unfinished_text">Скачанная часть сохранена. Откройте список моделей, чтобы докачать или удалить её.</string>
+    <string name="aikit_local_intro">Работает без интернета, данные машины не уходят. Но медленнее и ошибается чаще облачных — перепроверяйте советы. Скачивание — на ваш риск; тянет ли телефон, покажет тест после загрузки.</string>
+    <string name="aikit_local_device_title">Ваше устройство</string>
+    <string name="aikit_local_search_hint">Поиск по litert-community: Qwen3, Phi-4-mini, SmolLM, TinyLlama и др. Эти модели не проверены ни Google, ни нами — на ваш риск.</string>
+    <string name="aikit_local_actions_only_note">Только вызов функций (действия телефона), для разговора о машине не подходит.</string>
+    <string name="aikit_local_gated_note">Закрытая модель: введите токен Hugging Face внизу экрана и примите лицензию на странице модели.</string>
+    <string name="aikit_local_no_link">Ссылка для скачивания неизвестна — добавьте файл как свою модель.</string>
+    <string name="aikit_local_verdict_slow_desc">Работает, но медленно: короткий ответ — десятки секунд, с данными машины — дольше.</string>
+    <string name="aikit_local_confirm_risk">Скачиваете на свой риск: модель может не запуститься или работать медленно — это покажет тест после скачивания. Загрузку можно остановить и продолжить позже.</string>
+    <string name="aikit_local_confirm_metered">Вы на мобильной сети: загрузка израсходует трафик.</string>
+    <string name="aikit_local_link_denied">Hugging Face отказал (%1$d): примите лицензию модели на её странице или проверьте токен.</string>
+    <string name="aikit_local_link_not_found">Файл не найден (404): проверьте ссылку.</string>
+    <string name="aikit_local_desc_hf">Модель из Hugging Face (%1$s). Не проверена ни Google, ни нами — скачивание на ваш риск.</string>
 </resources>

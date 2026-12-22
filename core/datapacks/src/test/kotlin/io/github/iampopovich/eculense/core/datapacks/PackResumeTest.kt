@@ -18,7 +18,7 @@ import java.net.InetSocketAddress
 import java.security.MessageDigest
 import kotlin.io.path.createTempDirectory
 
-/** Resuming multi-gigabyte downloads (AI models): Range, keeping `.part` between attempts, token only to its own host. */
+/** Resuming downloads: Range, keeping `.part` between attempts. */
 class PackResumeTest {
     private lateinit var origin: HttpServer
     private lateinit var cdn: HttpServer
@@ -32,8 +32,6 @@ class PackResumeTest {
     private var cutAfter: Int? = null
     private var honourRange = true
     private val cdnRanges = mutableListOf<String?>()
-    private val originAuth = mutableListOf<String?>()
-    private val cdnAuth = mutableListOf<String?>()
 
     @Before
     fun start() {
@@ -41,7 +39,6 @@ class PackResumeTest {
         cdn.createContext("/blob") { ex ->
             val range = ex.requestHeaders.getFirst("Range")
             cdnRanges += range
-            cdnAuth += ex.requestHeaders.getFirst("Authorization")
             val from = range?.takeIf { honourRange }?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
             val slice = body.copyOfRange(from, body.size)
             if (from > 0) {
@@ -71,7 +68,6 @@ class PackResumeTest {
         cdnBase = "http://localhost:${cdn.address.port}"
         origin = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         origin.createContext("/resolve") { ex ->
-            originAuth += ex.requestHeaders.getFirst("Authorization")
             ex.responseHeaders.add("Location", "$cdnBase/blob")
             ex.sendResponseHeaders(302, -1)
             ex.close()
@@ -93,12 +89,9 @@ class PackResumeTest {
         id = "model-test", title = "Тестовая модель", description = "", version = "rev1",
         files = listOf(PackFile("test.litertlm", "$originBase/resolve", body.size.toLong(), sha256)),
         license = "", licenseUrl = "", sourceUrl = "", attribution = "",
-        group = PackGroup.MODEL, resumable = true,
     )
 
-    private val auth = PackAuth { url -> if (url.startsWith(originBase)) mapOf("Authorization" to "Bearer hf_test") else emptyMap() }
-
-    private fun installer() = PackInstaller(store, UrlConnectionHttp(), auth = listOf(auth))
+    private fun installer() = PackInstaller(store, UrlConnectionHttp())
 
     private fun part() = root.resolve("model-test").walkTopDown().firstOrNull { it.name.endsWith(".part") }
 
@@ -134,28 +127,8 @@ class PackResumeTest {
     }
 
     @Test
-    fun `token goes only to the origin host, never to the redirect target`() = runTest {
-        installer().install(model())
-        assertEquals("Bearer hf_test", originAuth.single())
-        assertNull(cdnAuth.single())
-    }
-
-    @Test
-    fun `reference packs keep the part on a drop too and resume with Range`() = runTest {
-        cutAfter = 120_000
-        val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
-        assertTrue(runCatching { installer().install(plain) }.exceptionOrNull() is IOException)
-        val already = part()!!.length()
-        assertTrue(already > 0)
-        assertEquals(already, store.partialBytes("model-test"))
-        installer().install(plain)
-        assertEquals("bytes=$already-", cdnRanges.last())
-        assertTrue(body.contentEquals(store.file("model-test", "test.litertlm")!!.readBytes()))
-    }
-
-    @Test
     fun `cancel keeps the part, delete removes it and resets the item`() = runTest {
-        val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
+        val plain = model()
         val job = launch(Dispatchers.IO) {
             installer().install(plain) { done, _ -> if (done >= 100_000) throw CancellationException("user stop") }
         }
@@ -169,12 +142,12 @@ class PackResumeTest {
 
     @Test
     fun `failed post-processing drops the partial data`() = runTest {
-        val plain = model().copy(resumable = false, group = PackGroup.REFERENCE)
+        val plain = model()
         val broken = object : PackPostProcessor {
             override val packId = "model-test"
             override fun process(dir: File) = throw IllegalStateException("bad file")
         }
-        runCatching { PackInstaller(store, UrlConnectionHttp(), listOf(broken), auth = listOf(auth)).install(plain) }
+        runCatching { PackInstaller(store, UrlConnectionHttp(), listOf(broken)).install(plain) }
         assertEquals(0L, store.partialBytes("model-test"))
     }
 }

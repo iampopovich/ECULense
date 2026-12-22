@@ -1,26 +1,18 @@
 package io.github.iampopovich.eculense.core.datapacks
 
 import androidx.work.NetworkType
-import androidx.work.OutOfQuotaPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Download request: models start expedited (from the open app → a foreground service is allowed). */
 class PackDownloadRequestTest {
     @Test
-    fun `resumable packs are expedited with a non-expedited fallback and need a network`() {
-        val r = DataPacks.downloadRequest("model-x", null, resumable = true)
-        assertTrue(r.workSpec.expedited)
-        assertEquals(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST, r.workSpec.outOfQuotaPolicy)
+    fun `a pack is a regular work that needs a network`() {
+        val r = DataPacks.downloadRequest("vehicles", "v1")
+        assertFalse(r.workSpec.expedited)
         assertEquals(NetworkType.CONNECTED, r.workSpec.constraints.requiredNetworkType)
-        assertTrue("datapack:model-x" in r.tags)
-        assertEquals("model-x", r.workSpec.input.getString("id"))
-    }
-
-    @Test
-    fun `small reference packs stay regular work`() {
-        assertFalse(DataPacks.downloadRequest("vehicles", "v1", resumable = false).workSpec.expedited)
+        assertTrue("datapack:vehicles" in r.tags)
+        assertEquals("vehicles", r.workSpec.input.getString("id"))
     }
 }

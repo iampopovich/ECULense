@@ -21,15 +21,6 @@ data class TopLevelEntry(
 /** A feature declares: "I can show screens of this type". Other features decide by its presence whether to render a link. */
 data class RouteHandler(val routeClass: KClass<out NavKey>)
 
-/**
- * Capabilities of the specific build (`ai` flavor in :app): shared code learns about them without referencing optional modules.
- * No registration means a build without AI modules; nothing is promised.
- */
-data class BuildCapabilities(
-    /** true: the «Локально» build (on-phone model); false: the cloud build, where the «На устройстве» option is unavailable. */
-    val onDeviceModels: Boolean,
-)
-
 /** Hub tabs: the tab screen is a list of items registered by features. */
 enum class Hub(val tab: NavKey) { PITSTOP(PitstopDestination), SETTINGS(SettingsDestination) }
 

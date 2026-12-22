@@ -14,19 +14,13 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
-      # All modules and both app flavors (cloud, local): compilation, unit tests (testCloud*/testLocal*), lint.
+      # All modules: compilation, unit tests, lint.
       - run: ./gradlew build --stacktrace
-      # Two builds of the same app: cloud (without :core:ailocal, ≈ 10 MB) and «Локально» (on-phone model, ≈ 35 MB).
-      - name: Release APKs
-        run: ./gradlew :app:assembleCloudRelease :app:assembleLocalRelease --stacktrace
-      - name: Cloud build has no LiteRT
-        run: |
-          if ./gradlew -q :app:dependencies --configuration cloudReleaseRuntimeClasspath | grep -i litert; then
-            echo "cloud release pulls LiteRT" >&2; exit 1
-          fi
+      - name: Release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: apk-release
-          path: app/build/outputs/apk/*/release/*.apk
+          path: app/build/outputs/apk/release/*.apk

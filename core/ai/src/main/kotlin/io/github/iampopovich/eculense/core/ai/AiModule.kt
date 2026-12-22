@@ -19,7 +19,7 @@ val aiModule = module {
     single { Room.databaseBuilder(androidContext(), AiChatDatabase::class.java, "ai_chat.db").build() }
     single<CoroutineScope>(AI_SCOPE) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single<AiKit> { createAiKit(androidContext(), get(), get<AiChatDatabase>().messages()) }
-    single<Agent> { createAgent(androidContext(), get(), get(), getOrNull(), getOrNull(), get(AI_SCOPE)) }
+    single<Agent> { createAgent(androidContext(), get(), get(), getOrNull(), get(AI_SCOPE)) }
     single<AiChatController> {
         val agent = get<Agent>()
         AiChatController(agent.gateway, get<AiKit>().chatPrefs, get(AI_SCOPE), contextAvailable = getOrNull<VehicleToolbox>() != null, onAnswer = agent::onAnswer)

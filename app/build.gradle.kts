@@ -62,21 +62,12 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    packaging {
+        // Models run on the phone only on arm64: the emulator copies of the engine (~29 MB) are left out.
+        jniLibs.excludes += setOf("lib/x86_64/libLiteRt.so", "lib/x86_64/libLiteRtClGlAccelerator.so", "lib/x86_64/liblitertlm_jni.so")
+    }
     lint {
         error += setOf("MissingTranslation", "MissingQuantity", "ExtraTranslation")
-    }
-    // 3.10 item 11: two builds of one app (same applicationId, different APKs). cloud — cloud providers only
-    // (≈ 10 MB), local — plus the on-device model (:core:ailocal, LiteRT-LM, ≈ 35 MB). The only difference is the flavor
-    // source set (OnDeviceModules.kt) and the localImplementation dependency; shared code never sees :core:ailocal types.
-    flavorDimensions += "ai"
-    productFlavors {
-        create("cloud") {
-            dimension = "ai"
-        }
-        create("local") {
-            dimension = "ai"
-            versionNameSuffix = "-local"
-        }
     }
 }
 
@@ -88,14 +79,6 @@ tasks.withType<Test>().configureEach {
             exclude("**/build/**")
         },
     ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("mainKotlinSources")
-}
-
-androidComponents {
-    // LiteRT-LM (local only) — ~25 MB of native libraries per ABI. The runtime works only on arm64 (phones);
-    // x86_64 copies (emulator) are not packed into the APK.
-    onVariants(selector().withFlavor("ai" to "local")) { variant ->
-        variant.packaging.jniLibs.excludes.addAll("lib/x86_64/libLiteRt.so", "lib/x86_64/libLiteRtClGlAccelerator.so", "lib/x86_64/liblitertlm_jni.so")
-    }
 }
 
 dependencies {
@@ -145,8 +128,6 @@ dependencies {
     implementation(project(":feature:datapacks"))
     implementation(project(":feature:aisettings"))
     implementation(project(":feature:aichat"))
-    // 3.10 on-device model (LiteRT-LM via Koog) — local build only; wired in app/src/local/.../OnDeviceModules.kt.
-    "localImplementation"(project(":core:ailocal"))
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
