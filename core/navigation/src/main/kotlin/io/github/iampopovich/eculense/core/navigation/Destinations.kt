@@ -51,8 +51,6 @@ interface FullScreenDestination
 @Serializable data object LocalModelDestination : NavKey
 /** 1.27: «Импорт и резервные копии» (:feature:backup); «Записи»/«Статистика» link here if there is a RouteHandler. */
 @Serializable data object BackupDestination : NavKey
-/** App language picker (:feature:settings). */
-@Serializable data object LanguageDestination : NavKey
 /** P7: local crash log (:feature:crashlog), an item of the Settings hub. */
 @Serializable data object CrashLogDestination : NavKey
 

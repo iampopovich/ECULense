@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class LanguageScreenTest {
+class LanguageDialogTest {
     @get:Rule
     val rule = createComposeRule()
 
@@ -22,7 +22,7 @@ class LanguageScreenTest {
 
     @Test
     fun showsThreeOptionsWithTheSelectedOneChecked() {
-        rule.setContent { LanguageScreen(AppLanguage.RUSSIAN, onSelect = {}) }
+        rule.setContent { LanguageDialog(AppLanguage.RUSSIAN, onSelect = {}, onDismiss = {}) }
         rule.onNodeWithText(string(R.string.settings_language_system)).assertExists()
         rule.onNodeWithText(string(R.string.settings_language_english)).assertExists()
         rule.onNodeWithTag("language-russian").assertIsSelected()
@@ -32,7 +32,7 @@ class LanguageScreenTest {
     @Test
     fun tapReportsTheOption() {
         val picked = mutableListOf<AppLanguage>()
-        rule.setContent { LanguageScreen(AppLanguage.SYSTEM, onSelect = { picked += it }) }
+        rule.setContent { LanguageDialog(AppLanguage.SYSTEM, onSelect = { picked += it }, onDismiss = {}) }
         rule.onNodeWithTag("language-english").performClick()
         assertEquals(listOf(AppLanguage.ENGLISH), picked)
     }
