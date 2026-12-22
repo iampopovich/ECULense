@@ -255,14 +255,14 @@ class BackupViewModelTest {
         vm.stopCopy()
         await("prompt") { vm.state.value.showUnfinishedExport }
         assertEquals(UiText.Res(R.string.backup_export_stopped), vm.state.value.copy.message)
+        // The prompt appears with the end of the job, the notification and its flag are written right after it.
+        await("notified") { runBlocking { prefs.unfinishedExportNotified.first() } }
         assertEquals(true, backup.notices.last())
-        assertTrue(prefs.unfinishedExportNotified.first())
         assertEquals(uri.toString(), vm.state.value.unfinishedExport)
 
         vm.dismissUnfinishedExport()
-        await("dismissed") { vm.state.value.unfinishedExport == null }
+        await("dismissed") { vm.state.value.unfinishedExport == null && !backup.notices.last() }
         assertEquals(listOf(uri.toString()), backup.discarded)
-        assertEquals(false, backup.notices.last())
     }
 
     @Test
