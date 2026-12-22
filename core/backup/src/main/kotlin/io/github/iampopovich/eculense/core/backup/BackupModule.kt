@@ -179,6 +179,8 @@ private fun databaseTargets(context: Context): Map<String, File> = mapOf(
     EcuBackup.AI_CHAT_DB to context.getDatabasePath(EcuBackup.AI_CHAT_DB),
 )
 
+private fun assistantTargets(context: Context): Map<String, File> = EcuBackup.ASSISTANT_FILES.mapValues { File(context.filesDir, it.value) }
+
 /**
  * App start, main process, BEFORE Koin (its eager singletons open the database): a restore the process did not live
  * through is discarded (no commit marker — the old data stays) or finished (marker written — the swap completes). D2.
@@ -189,6 +191,7 @@ fun recoverInterruptedRestore(context: Context): RestoreStaging.Recovery =
         databaseTargets = databaseTargets(context),
         dataStoreDir = File(context.filesDir, "datastore"),
         accelDir = File(context.filesDir, "accel"),
+        assistantTargets = assistantTargets(context),
     ).recover().also { if (it != RestoreStaging.Recovery.NOTHING) android.util.Log.i("EcuBackup", "interrupted restore: $it") }
 
 val backupModule = module {
@@ -213,6 +216,7 @@ val backupModule = module {
             closeDatabases = { runCatching { koin.get<EcuDatabase>().close() } },
             accelDir = File(context.filesDir, "accel"),
             restoreDir = File(context.filesDir, RESTORE_DIR),
+            assistantTargets = assistantTargets(context),
         )
     }
     single<BackupService> { AndroidBackupService(androidContext(), get()) }

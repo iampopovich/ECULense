@@ -2,6 +2,7 @@ package io.github.iampopovich.eculense.core.backup
 
 import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.ACCEL_DIR
 import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.ACCEL_NAME
+import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.ASSISTANT_DIR
 import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.DB_DIR
 import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.PREFS_DIR
 import io.github.iampopovich.eculense.core.backup.EcuBackup.Companion.SQLITE_SIDE_FILES
@@ -11,7 +12,7 @@ import java.nio.file.StandardCopyOption
 
 /**
  * Staging of a restore (D2). `<dir>/files` holds the complete new state (databases/, datastore/ with this phone's secrets
- * merged in, accel/); `<dir>/COMMIT` is the single commit point, written atomically only after everything is staged.
+ * merged in, accel/, assistant/); `<dir>/COMMIT` is the single commit point, written atomically only after everything is staged.
  *
  * - no marker: the restore never finished → [discard] (current data was not touched);
  * - marker present: the swap was decided → [apply] renames every staged file over its target; it is idempotent (a moved
@@ -24,6 +25,7 @@ class RestoreStaging(
     private val databaseTargets: Map<String, File>,
     private val dataStoreDir: File,
     private val accelDir: File?,
+    private val assistantTargets: Map<String, File> = emptyMap(),
 ) {
     enum class Recovery { NOTHING, DISCARDED, COMPLETED }
 
@@ -57,6 +59,7 @@ class RestoreStaging(
             manifest.databases.forEach { add("db:$it") }
             manifest.datastore.forEach { add("prefs:$it") }
             manifest.accelFiles.filter { ACCEL_NAME.matches(it) }.forEach { add("accel:$it") }
+            manifest.assistantFiles.forEach { add("assistant:$it") }
         }
         val tmp = File(dir, "$COMMIT.tmp")
         tmp.writeText(plan.joinToString("\n"))
@@ -86,6 +89,11 @@ class RestoreStaging(
         for (name in names("prefs")) {
             val staged = File(files, "$PREFS_DIR/$name")
             if (staged.isFile) move(staged, File(dataStoreDir.apply { mkdirs() }, name))
+        }
+        for (name in names("assistant")) {
+            val target = assistantTargets[name] ?: continue
+            val staged = File(files, "$ASSISTANT_DIR/$name")
+            if (staged.isFile) move(staged, target.apply { parentFile?.mkdirs() })
         }
         // Session ids belong to the restored database: this phone's logs would attach to other trips.
         accelDir?.let { target ->

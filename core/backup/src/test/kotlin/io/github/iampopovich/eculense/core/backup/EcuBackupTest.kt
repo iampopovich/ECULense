@@ -89,7 +89,7 @@ class EcuBackupTest {
         return Triple(db, chat, store)
     }
 
-    private fun backup(root: File, db: File, chat: File, store: File, schema: Int = 6, accel: File? = null, cap: Long = EcuBackup.ACCEL_CAP_BYTES) = EcuBackup(
+    private fun backup(root: File, db: File, chat: File, store: File, schema: Int = 6, accel: File? = null, cap: Long = EcuBackup.ACCEL_CAP_BYTES, assistant: File? = null) = EcuBackup(
         databases = listOf(JdbcDb(db), JdbcDb(chat)),
         databaseTargets = mapOf("ecu.db" to db, "ai_chat.db" to chat),
         dataStoreDir = store,
@@ -100,6 +100,7 @@ class EcuBackupTest {
         clock = { 1_767_000_000_000L },
         accelDir = accel,
         accelCapBytes = cap,
+        assistantTargets = assistant?.let { dir -> EcuBackup.ASSISTANT_FILES.mapValues { File(dir, it.value) } }.orEmpty(),
     )
 
     @Test
@@ -139,6 +140,37 @@ class EcuBackupTest {
         assertFalse(entries(out.toByteArray()).keys.any { it.startsWith("accel/") })
         // An old backup without the field still reads (default values).
         assertEquals(0L, BackupManifest(1, "a", "v", 1, 0, emptyList(), emptyList(), 0).accelSkippedBytes)
+    }
+
+    private fun File.put(path: String, text: String) = File(this, path).apply { parentFile.mkdirs() }.writeText(text)
+
+    @Test
+    fun `what the assistant learned goes with the chat and replaces the target's on restore`() {
+        val (db, chat, store) = deviceA()
+        val a = db.parentFile.parentFile
+        val aFiles = File(a, "files")
+        aFiles.put("ai_memory/memory.json", """{"nextId":2,"documents":{}}""")
+        aFiles.put("ai_agent/skills.json", """{"nextId":5}""")
+        aFiles.put("ai_agent/artifacts.json", "half-written")
+        fun export(chatToo: Boolean) = ByteArrayOutputStream().also { backup(a, db, chat, store, assistant = aFiles).export(it, includeAiChat = chatToo) }.toByteArray()
+
+        // Notes are as private as the chat: without the checkbox neither leaves the phone.
+        assertFalse(entries(export(false)).keys.any { it.startsWith("assistant/") })
+        val zip = export(true)
+        // A damaged file is left out: it must not replace a good one on the other phone.
+        assertEquals(setOf("assistant/memory.json", "assistant/skills.json"), entries(zip).keys.filter { it.startsWith("assistant/") }.toSet())
+
+        val b = tmp.newFolder("b3")
+        val bFiles = File(b, "files")
+        bFiles.put("ai_memory/memory.json", """{"nextId":9}""")
+        bFiles.put("ai_agent/artifacts.json", """{"nextId":7}""")
+        val target = backup(b, File(b, "databases/ecu.db"), File(b, "databases/ai_chat.db"), File(b, "datastore"), assistant = bFiles)
+        target.restore(ByteArrayInputStream(export(false)))
+        assertEquals("""{"nextId":9}""", File(bFiles, "ai_memory/memory.json").readText())
+        target.restore(ByteArrayInputStream(zip))
+        assertEquals("""{"nextId":2,"documents":{}}""", File(bFiles, "ai_memory/memory.json").readText())
+        assertEquals("""{"nextId":5}""", File(bFiles, "ai_agent/skills.json").readText())
+        assertEquals("""{"nextId":7}""", File(bFiles, "ai_agent/artifacts.json").readText())
     }
 
     private fun entries(zip: ByteArray): Map<String, ByteArray> = buildMap {

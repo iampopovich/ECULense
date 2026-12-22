@@ -144,7 +144,7 @@ internal class BackupViewModel(
         val manifest = backup.export(uri, state.value.includeAiChat)
         prefs.setUnfinishedExport(null)
         backup.releaseDocument(target)
-        val saved = UiText.Res(if ("ai_chat.db" in manifest.databases) R.string.backup_saved_with_chat else R.string.backup_saved)
+        val saved = UiText.Res(if ("ai_chat.db" in manifest.databases || manifest.assistantFiles.isNotEmpty()) R.string.backup_saved_with_chat else R.string.backup_saved)
         when {
             manifest.accelSkippedBytes > 0 -> UiText.Joined(
                 listOf(saved, UiText.Res(R.string.backup_accel_skipped, listOf(((manifest.accelSkippedBytes + 524_288) / 1_048_576).toInt()))), " ",

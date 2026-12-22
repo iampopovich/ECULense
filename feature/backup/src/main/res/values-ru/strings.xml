@@ -25,7 +25,7 @@
     <string name="backup_import_newest">Импортировать новый бэкап</string>
     <string name="backup_copy_title">Резервная копия ECULense</string>
     <string name="backup_copy_note">Один файл .eculense: записи, поездки, машины, ТО и настройки. Ключи API, токены, скачанные справочники и модели в копию не входят.</string>
-    <string name="backup_include_ai_chat">Включить историю чата ИИ</string>
+    <string name="backup_include_ai_chat">Включить чат с ИИ и то, что помнит помощник</string>
     <string name="backup_save_copy">Сохранить копию</string>
     <string name="backup_restore">Восстановить</string>
     <string name="backup_report_done">Готово: %1$s</string>
@@ -47,7 +47,7 @@
     <string name="backup_line_units">единицы из бэкапа</string>
     <string name="backup_line_errors">ошибок %1$d</string>
     <string name="backup_saved">Копия сохранена: база данных, настройки. Ключи API и токены в копию не входят.</string>
-    <string name="backup_saved_with_chat">Копия сохранена: база данных, история чата ИИ, настройки. Ключи API и токены в копию не входят.</string>
+    <string name="backup_saved_with_chat">Копия сохранена: база данных, чат с ИИ и заметки помощника, настройки. Ключи API и токены в копию не входят.</string>
     <string name="backup_restored">Копия восстановлена, приложение перезапускается…</string>
     <string name="backup_stop">Остановить</string>
     <string name="backup_restore_stopped">Восстановление остановлено. Текущие данные не изменились.</string>

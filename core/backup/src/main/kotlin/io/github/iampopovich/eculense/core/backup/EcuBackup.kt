@@ -2,6 +2,7 @@ package io.github.iampopovich.eculense.core.backup
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -26,6 +27,8 @@ data class BackupManifest(
     val accelFiles: List<String> = emptyList(),
     /** Bytes of accelerometer files left out because they exceeded [EcuBackup.ACCEL_CAP_BYTES]; 0 = none skipped. */
     val accelSkippedBytes: Long = 0,
+    /** What the AI assistant learned ([EcuBackup.ASSISTANT_FILES]), in the archive together with the chat history. */
+    val assistantFiles: List<String> = emptyList(),
 )
 
 /** Database for the backup: snapshotTo writes a consistent copy (WAL checkpoint + VACUUM INTO) and returns user_version. */
@@ -52,8 +55,8 @@ class BackupRejectedException(val problem: BackupProblem) : Exception("backup re
 data class RestoreResult(val manifest: BackupManifest, val migratesFrom: Int?)
 
 /**
- * ECULense backup (1.27 item 4): zip `.eculense` = manifest.json + databases/ecu.db (+ ai_chat.db if flagged) +
- * datastore/<file>.preferences_pb without secrets. Data packs and models are not included (re-downloaded); API keys and
+ * ECULense backup (1.27 item 4): zip `.eculense` = manifest.json + databases/ecu.db (+ ai_chat.db and the
+ * assistant's notes, skills and saved results if flagged) + datastore/<file>.preferences_pb without secrets. Data packs and models are not included (re-downloaded); API keys and
  * tokens — never (they stay on the phone; on restore the current secrets are kept).
  *
  * Restore (D2: never a half-restored state): the whole backup is unpacked, validated and assembled into a staging
@@ -81,8 +84,10 @@ class EcuBackup(
     private val accelCapBytes: Long = ACCEL_CAP_BYTES,
     /** Restore staging: must be on the same filesystem as the targets (renames); the app passes files/restore-staging. */
     restoreDir: File = File(workDir, "restore-staging"),
+    /** Name in the archive → file on the phone ([ASSISTANT_FILES]); empty = not backed up. */
+    private val assistantTargets: Map<String, File> = emptyMap(),
 ) {
-    private val restoreStaging = RestoreStaging(restoreDir, databaseTargets, dataStoreDir, accelDir)
+    private val restoreStaging = RestoreStaging(restoreDir, databaseTargets, dataStoreDir, accelDir, assistantTargets)
 
     /** App start, before anything opens the database: discard or finish a restore the process did not live through. */
     fun recoverInterruptedRestore(): RestoreStaging.Recovery = restoreStaging.recover()
@@ -119,16 +124,20 @@ class EcuBackup(
             val accel = accelDir?.listFiles().orEmpty().filter { it.isFile && ACCEL_NAME.matches(it.name) }.sortedBy { it.name }
             val accelBytes = accel.sumOf { it.length() }
             val accelIn = if (accelBytes <= accelCapBytes) accel else emptyList()
+            // Read at once: the assistant may rewrite a file (through a rename) while the archive is being written.
+            val assistant = if (includeAiChat) assistantTargets.filterValues { it.isFile }.mapValues { it.value.readBytes() }.filterValues(::isJsonObject) else emptyMap()
             val manifest = BackupManifest(
                 format = FORMAT, app = APP, appVersion = appVersion, schemaVersion = version, createdAtMs = clock(),
                 databases = dbFiles.map { it.name }, datastore = prefs.map { it.first }, secretsExcluded = secrets,
                 accelFiles = accelIn.map { it.name }, accelSkippedBytes = if (accelIn.isEmpty()) accelBytes else 0,
+                assistantFiles = assistant.keys.toList(),
             )
             checkCancelled()
             ZipOutputStream(out.buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(MANIFEST)); zip.write(json.encodeToString(BackupManifest.serializer(), manifest).toByteArray()); zip.closeEntry()
                 dbFiles.forEach { f -> zip.putNextEntry(ZipEntry("$DB_DIR/${f.name}")); f.inputStream().use { copyChecked(it, zip, checkCancelled) }; zip.closeEntry() }
                 prefs.forEach { (name, bytes) -> checkCancelled(); zip.putNextEntry(ZipEntry("$PREFS_DIR/$name")); zip.write(bytes); zip.closeEntry() }
+                assistant.forEach { (name, bytes) -> checkCancelled(); zip.putNextEntry(ZipEntry("$ASSISTANT_DIR/$name")); zip.write(bytes); zip.closeEntry() }
                 accelIn.forEach { f -> zip.putNextEntry(ZipEntry("$ACCEL_DIR/${f.name}")); f.inputStream().use { copyChecked(it, zip, checkCancelled) }; zip.closeEntry() }
             }
             return manifest
@@ -177,6 +186,7 @@ class EcuBackup(
                     val allowed = name == MANIFEST ||
                         (name.startsWith("$DB_DIR/") && name.substringAfter('/') in KNOWN_DATABASES) ||
                         (name.startsWith("$PREFS_DIR/") && SAFE_NAME.matches(name.substringAfter('/')) && name.endsWith(PREFS_SUFFIX)) ||
+                        (name.startsWith("$ASSISTANT_DIR/") && name.substringAfter('/') in ASSISTANT_FILES) ||
                         (name.startsWith("$ACCEL_DIR/") && ACCEL_NAME.matches(name.substringAfter('/')))
                     if (!allowed) continue // skip foreign and unsafe paths (../)
                     if (name == MANIFEST) manifestBytes = zip.readBytes()
@@ -197,6 +207,10 @@ class EcuBackup(
                 if (!f.exists() || runCatching { PrefsFile.split(f.readBytes()).secretCount }.getOrDefault(1) != 0) {
                     throw BackupRejectedException(BackupProblem.BadSettings(name))
                 }
+            }
+            manifest.assistantFiles.forEach { name ->
+                val f = File(dir, "$ASSISTANT_DIR/$name")
+                if (name !in ASSISTANT_FILES || !f.isFile || !isJsonObject(f.readBytes())) throw BackupRejectedException(BackupProblem.BadSettings(name))
             }
             return manifest
         } catch (e: Throwable) {
@@ -219,6 +233,19 @@ class EcuBackup(
         private val SAFE_NAME = Regex("[A-Za-z0-9_.-]+")
         internal val SQLITE_SIDE_FILES = listOf("-wal", "-shm", "-journal")
         internal const val ACCEL_DIR = "accel"
+        internal const val ASSISTANT_DIR = "assistant"
+
+        /**
+         * What the AI assistant (:core:ai, android-ai-kit) learned: name in the archive → path under filesDir. This module
+         * does not depend on it, so the paths are repeated here; AssistantFilesTest in :app compares them.
+         */
+        val ASSISTANT_FILES = mapOf(
+            "memory.json" to "ai_memory/memory.json",
+            "skills.json" to "ai_agent/skills.json",
+            "artifacts.json" to "ai_agent/artifacts.json",
+        )
+
+        private fun isJsonObject(bytes: ByteArray) = runCatching { json.parseToJsonElement(bytes.decodeToString()) is JsonObject }.getOrDefault(false)
         internal val ACCEL_NAME = Regex("[0-9]{1,19}\\.bin")
 
         /** Copy in 256 KB chunks with a cancellation check between them (Stop for export/restore). */
