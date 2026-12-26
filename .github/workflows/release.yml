@@ -22,6 +22,11 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Every Gradle call reads them once ECU_KEYSTORE_FILE is set, the tests too.
+    env:
+      ECU_KEYSTORE_PASSWORD: ${{ secrets.ECU_KEYSTORE_PASSWORD }}
+      ECU_KEY_ALIAS: ${{ secrets.ECU_KEY_ALIAS }}
+      ECU_KEY_PASSWORD: ${{ secrets.ECU_KEY_PASSWORD }}
     steps:
       - name: Tag and version
         id: v
@@ -57,10 +62,6 @@ jobs:
         run: ./gradlew testDebugUnitTest :core:obd:test --stacktrace
 
       - name: Build APK
-        env:
-          ECU_KEYSTORE_PASSWORD: ${{ secrets.ECU_KEYSTORE_PASSWORD }}
-          ECU_KEY_ALIAS: ${{ secrets.ECU_KEY_ALIAS }}
-          ECU_KEY_PASSWORD: ${{ secrets.ECU_KEY_PASSWORD }}
         run: >
           ./gradlew :app:assembleRelease --stacktrace
           -Pecu.versionName=${{ steps.v.outputs.version }}
