@@ -1,21 +1,19 @@
 name: release
-# A tag like 0.1.0 (or v0.1.0) → a signed APK + SHA256SUMS → a GitHub release draft
-# with notes from CHANGELOG.md. Publishing the draft is manual, on the Releases page.
+# A tag like 0.2.0 (or v0.2.0) → tests → a signed APK + SHA256SUMS → a published GitHub release
+# with notes from CHANGELOG.md.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   ECU_KEYSTORE_BASE64   — base64 of the .jks with the release key
 #   ECU_KEYSTORE_PASSWORD, ECU_KEY_ALIAS, ECU_KEY_PASSWORD
-# Without the secrets, the APK is signed with the runner's random debug key and gets the -debugkey suffix:
-# it can be installed, but a build with the real key cannot be installed over them as an update.
-# Re-running for an existing tag: Actions → release → Run workflow (tag). Delete the old draft
-# first — GitHub does not find drafts by tag, and a second one will appear next to it.
+# Without the secrets the run fails: a published APK must be updatable.
+# Re-running for an existing tag: Actions → release → Run workflow (tag).
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+*", "v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Существующий тег, например 0.1.0 (перезальёт APK в его черновик)"
+        description: "Существующий тег, например 0.2.0 (перезальёт APK в его релиз)"
         required: true
 
 permissions:
@@ -41,10 +39,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.v.outputs.tag }}
-
-      # The assistant library is included as a build from the neighbouring directory (settings.gradle.kts).
-      - name: android-ai-kit
-        run: git clone --depth 1 https://github.com/iampopovich/android-ai-kit ../android-ai-kit
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -52,21 +46,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Release key
-        id: key
         env:
           ECU_KEYSTORE_BASE64: ${{ secrets.ECU_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$ECU_KEYSTORE_BASE64" ]; then
-            echo "$ECU_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "ECU_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-            echo "suffix=" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::ECU_KEYSTORE_BASE64 не задан — APK подписаны отладочным ключом (-debugkey)"
-            echo "suffix=-debugkey" >> "$GITHUB_OUTPUT"
-          fi
+          if [ -z "$ECU_KEYSTORE_BASE64" ]; then echo "::error::ECU_KEYSTORE_BASE64 is not set"; exit 1; fi
+          echo "$ECU_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ECU_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Protocol tests
-        run: ./gradlew :core:obd:test --stacktrace
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest :core:obd:test --stacktrace
 
       - name: Build APK
         env:
@@ -81,17 +69,15 @@ jobs:
       - name: Collect artifacts
         env:
           VERSION: ${{ steps.v.outputs.version }}
-          SUFFIX: ${{ steps.key.outputs.suffix }}
         run: |
           mkdir dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/ECULense-$VERSION$SUFFIX.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/ECULense-$VERSION.apk"
           (cd dist && sha256sum *.apk > SHA256SUMS)
           cat dist/SHA256SUMS
 
       - name: Release notes from CHANGELOG.md
         env:
           VERSION: ${{ steps.v.outputs.version }}
-          SUFFIX: ${{ steps.key.outputs.suffix }}
         run: |
           awk -v v="$VERSION" '
             $0 ~ "^## \\[" v "\\]" { on = 1; next }
@@ -102,12 +88,8 @@ jobs:
           {
             echo
             echo "### Файлы"
-            echo "- \`ECULense-$VERSION$SUFFIX.apk\` — приложение"
+            echo "- \`ECULense-$VERSION.apk\` — приложение"
             echo "- \`SHA256SUMS\` — контрольные суммы"
-            if [ -n "$SUFFIX" ]; then
-              echo
-              echo "> Внимание: этот APK подписан временным ключом, следующие версии не установятся поверх него без удаления приложения."
-            fi
           } >> notes.md
 
       - uses: softprops/action-gh-release@v2
@@ -115,7 +97,7 @@ jobs:
           tag_name: ${{ steps.v.outputs.tag }}
           name: ECULense ${{ steps.v.outputs.version }}
           body_path: notes.md
-          draft: true
+          draft: false
           prerelease: ${{ steps.v.outputs.prerelease }}
           files: dist/*
           fail_on_unmatched_files: true

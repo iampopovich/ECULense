@@ -108,7 +108,7 @@
 
 ### Сборка
 
-Нужны JDK 17+ (для самой сборки Gradle скачает Java 25) и Android SDK. Рядом с репозиторием должна лежать библиотека ИИ-помощника: `git clone https://github.com/iampopovich/android-ai-kit ../android-ai-kit` (другой путь — `aikit.dir` в `local.properties`).
+Нужны JDK 17+ (для самой сборки Gradle скачает Java 25) и Android SDK. ИИ-помощник — библиотека [android-ai-kit](https://github.com/iampopovich/android-ai-kit), версия указана в `gradle/libs.versions.toml`; чтобы править её вместе с приложением, укажите путь к копии в `aikit.dir` в `local.properties`.
 
 ```bash
 ./gradlew build                          # всё: unit-тесты, lint, APK
@@ -121,7 +121,7 @@ Debug-сборки ставятся рядом с обычной как отде
 
 Полной сборке нужно около 4 ГБ памяти под Gradle, это уже прописано в `gradle.properties`.
 
-Релиз: добавьте раздел версии в [CHANGELOG.md](CHANGELOG.md) и запушьте тег (`git tag 0.2.0 && git push origin 0.2.0`). CI соберёт обе APK, подпишет ключом из секретов репозитория и создаст черновик релиза с заметками из ченджлога (`.github/workflows/release.yml`).
+Релиз: добавьте раздел версии в [CHANGELOG.md](CHANGELOG.md) и запушьте тег (`git tag 0.2.0 && git push origin 0.2.0`). CI прогонит тесты, соберёт APK, подпишет ключом из секретов репозитория и опубликует релиз с заметками из ченджлога (`.github/workflows/release.yml`).
 
 ### Как устроено
 

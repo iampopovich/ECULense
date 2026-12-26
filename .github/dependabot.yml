@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Releases of the shared AI assistant arrive as pull requests, checked by CI. Other libraries are raised by hand.
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: "com.github.iampopovich:android-ai-kit"

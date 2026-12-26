@@ -108,7 +108,7 @@ Requires Android 8.0 or newer and an ELM327 v1.5+ adapter. Cheap clones labelled
 
 ### Building
 
-You need JDK 17+ (Gradle downloads Java 25 for the build itself) and the Android SDK. The AI assistant library must sit next to this repository: `git clone https://github.com/iampopovich/android-ai-kit ../android-ai-kit` (for another path set `aikit.dir` in `local.properties`).
+You need JDK 17+ (Gradle downloads Java 25 for the build itself) and the Android SDK. The AI assistant is the [android-ai-kit](https://github.com/iampopovich/android-ai-kit) library, its version is in `gradle/libs.versions.toml`; to change it together with the app, point `aikit.dir` in `local.properties` to a clone.
 
 ```bash
 ./gradlew build                          # everything: unit tests, lint, APK
@@ -121,7 +121,7 @@ Debug builds install next to the regular app as a separate app `io.github.iampop
 
 A full build needs about 4 GB of Gradle heap; this is already set in `gradle.properties`.
 
-Releasing: add a version section to [CHANGELOG.md](CHANGELOG.md) and push a tag (`git tag 0.2.0 && git push origin 0.2.0`). CI builds both APKs, signs them with the key from the repository secrets and creates a draft release with notes from the changelog (`.github/workflows/release.yml`).
+Releasing: add a version section to [CHANGELOG.md](CHANGELOG.md) and push a tag (`git tag 0.2.0 && git push origin 0.2.0`). CI runs the tests, builds the APK, signs it with the key from the repository secrets and publishes a release with notes from the changelog (`.github/workflows/release.yml`).
 
 ### How it's built
 

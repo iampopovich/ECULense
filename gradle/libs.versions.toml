@@ -25,7 +25,11 @@ robolectric = "4.18.1"
 # C9 home-screen widget
 glance = "1.2.0"
 
+# The shared AI assistant (JitPack builds its tags); Dependabot raises it.
+aikit = "0.1.0"
+
 [libraries]
+aikit = { group = "com.github.iampopovich", name = "android-ai-kit", version.ref = "aikit" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

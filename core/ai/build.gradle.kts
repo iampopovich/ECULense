@@ -11,7 +11,7 @@ dependencies {
     // Keystore cipher for API keys (shared module; the AI package re-exports it as typealiases).
     api(project(":core:secrets"))
     // The shared assistant: connection, chat, experts, memory, screens. The features use its screens directly.
-    api("io.github.iampopovich:aikit")
+    api(libs.aikit)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     androidTestImplementation(libs.androidx.room.testing)

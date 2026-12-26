@@ -21,17 +21,23 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven("https://jitpack.io") {
-            content { includeGroup("com.github.mik3y") }
+            content {
+                includeGroup("com.github.mik3y")
+                includeGroup("com.github.iampopovich")
+            }
         }
     }
 }
 
 rootProject.name = "ECULense"
-// The shared AI assistant library: clone android-ai-kit next to this repository, or set aikit.dir in local.properties.
-includeBuild(
-    java.util.Properties().apply { file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }
-        .getProperty("aikit.dir") ?: "../android-ai-kit",
-)
+// Optional, for working on the assistant library together with the app: aikit.dir in local.properties points to a clone
+// of android-ai-kit, which then replaces the released version from gradle/libs.versions.toml.
+java.util.Properties().apply { file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }
+    .getProperty("aikit.dir")?.let { dir ->
+        includeBuild(dir) {
+            dependencySubstitution { substitute(module("com.github.iampopovich:android-ai-kit")).using(project(":aikit")) }
+        }
+    }
 include(":app")
 include(":core:model")
 include(":core:ui")
